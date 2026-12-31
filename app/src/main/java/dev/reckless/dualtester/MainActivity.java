@@ -25,6 +25,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private InputManager inputManager;
     private int bluetoothDeviceId=-1;
     private boolean bluetoothMode=false;
+    private boolean bluetoothSearchRequested=false;
     private PopupWindow drawer;
     private View rootView;
     private UsbDeviceConnection connection;
@@ -164,17 +165,25 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     private void openBluetoothSettings(){
+        bluetoothSearchRequested=true;
         try{
             startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
             setStatus("BLUETOOTH PAIRING\nPair your DualSense in Android Bluetooth settings, then return here.");
         }catch(Exception e){setStatus("Bluetooth settings are unavailable on this device.");}
     }
 
+    private boolean isDualSenseInput(InputDevice d){
+        if(d==null)return false;
+        if(d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE))return true;
+        String n=d.getName()==null?\"\":d.getName().toLowerCase(Locale.US);
+        return n.contains(\"dualsense\")||n.equals(\"wireless controller\");
+    }
+
     private void scanBluetoothController(){
-        if(inputManager==null||connection!=null)return;
+        if(inputManager==null||connection!=null||!bluetoothSearchRequested)return;
         for(int id:inputManager.getInputDeviceIds()){
             InputDevice d=inputManager.getInputDevice(id);
-            if(d!=null&&d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE)&&!d.isVirtual()){
+            if(isDualSenseInput(d)&&!d.isVirtual()){
                 bluetoothDeviceId=id;bluetoothMode=true;
                 String name=d.getName()==null?"DualSense":d.getName();
                 model.setText(name+"  ·  BLUETOOTH / ANDROID GAMEPAD");
@@ -235,7 +244,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return true;
     }
     @Override public boolean onGenericMotionEvent(MotionEvent event){
-        if(event.getAction()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&event.getDevice().getVendorId()==SONY&&
+        if(event.getAction()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             if(bluetoothDeviceId!=event.getDeviceId())scanBluetoothController();
             if(bluetoothDeviceId==event.getDeviceId()){bluetoothMode=true;updateBluetoothMotion(event);return true;}
@@ -304,7 +313,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void setStatus(String s){if(status!=null)status.setText(s);}
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
-        bluetoothMode=false;bluetoothDeviceId=-1;
+        bluetoothMode=false;bluetoothDeviceId=-1;bluetoothSearchRequested=false;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
