@@ -465,7 +465,7 @@ public class MainActivity extends Activity {
         setStatus("Device report copied to clipboard.");
     }
     private String jsonEscape(String value){
-        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\n","\\\n").replace("\\r","\\\\r");
+        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\n","\\n").replace("\\r","\\\\r");
     }
 
     private void buildUsageHeatmap(String source){
@@ -476,7 +476,7 @@ public class MainActivity extends Activity {
         if(start<0){usageHeatmap.addView(text("Lifetime button counters are not available for this controller firmware.",11,0xFF9AA8B7,false));return;}
         String section=source.substring(start,end<0?source.length():end);
         java.util.ArrayList<String[]> rows=new java.util.ArrayList<>();
-        for(String line:section.split("\\n")){
+        for(String line:section.split("\n")){
             int colon=line.lastIndexOf(':');if(colon<=0)continue;
             String name=line.substring(0,colon).trim(),value=line.substring(colon+1).trim();
             try{long count=Long.parseLong(value.replaceAll("[^0-9]",""));if(!name.isEmpty())rows.add(new String[]{name,String.valueOf(count)});}catch(Exception ignored){}
@@ -499,12 +499,12 @@ public class MainActivity extends Activity {
         DualSenseUsbProtocol.Calibration c=motionCalibration;
         if(c==null)return "Factory motion calibration was not returned.";
         return "STATUS  "+(c.valid?"VALID":"INVALID / DEFAULT SCALING USED")+
-            String.format(Locale.US,"\\nGYRO SCALE  %.6f  /  %.6f  /  %.6f\\nACCEL BIAS  %.1f  /  %.1f  /  %.1f\\nACCEL SCALE  %.7f  /  %.7f  /  %.7f",
+            String.format(Locale.US,"\nGYRO SCALE  %.6f  /  %.6f  /  %.6f\nACCEL BIAS  %.1f  /  %.1f  /  %.1f\nACCEL SCALE  %.7f  /  %.7f  /  %.7f",
                 c.gyroScale[0],c.gyroScale[1],c.gyroScale[2],c.accelBias[0],c.accelBias[1],c.accelBias[2],
                 c.accelScale[0],c.accelScale[1],c.accelScale[2]);
     }
     private String rawFieldText(DualSenseUsbProtocol.Snapshot s,int length){
-        return String.format(Locale.US,"REPORT  0x01  ·  %d bytes  ·  sequence %d\\nSTICKS  LX %d  LY %d  ·  RX %d  RY %d\\nTRIGGERS  L2 %d  ·  R2 %d\\nBUTTONS  %s\\nGYROSCOPE  %.3f  /  %.3f  /  %.3f\\nACCELEROMETER  %.3f  /  %.3f  /  %.3f\\nTOUCH  1: %s  ·  2: %s\\nBATTERY  %s  ·  %s\\nHEADSET  %s  ·  MIC %s",
+        return String.format(Locale.US,"REPORT  0x01  ·  %d bytes  ·  sequence %d\nSTICKS  LX %d  LY %d  ·  RX %d  RY %d\nTRIGGERS  L2 %d  ·  R2 %d\nBUTTONS  %s\nGYROSCOPE  %.3f  /  %.3f  /  %.3f\nACCELEROMETER  %.3f  /  %.3f  /  %.3f\nTOUCH  1: %s  ·  2: %s\nBATTERY  %s  ·  %s\nHEADSET  %s  ·  MIC %s",
             length,s.sequence,s.lx,s.ly,s.rx,s.ry,s.l2,s.r2,s.pressedButtons(),
             s.gyroX,s.gyroY,s.gyroZ,s.accelX,s.accelY,s.accelZ,
             s.touch1.active?(s.touch1.x+","+s.touch1.y):"none",s.touch2.active?(s.touch2.x+","+s.touch2.y):"none",
