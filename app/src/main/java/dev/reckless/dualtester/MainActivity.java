@@ -336,6 +336,7 @@ public class MainActivity extends Activity {
         setStatus("Range calibration started. Rotate both sticks through their full range for 6 seconds.");
     }
     private void finishStickCapture(){
+        final boolean wasRangeCapture=capturingRange;
         if(calibrationCaptureSamples<30){capturingCenter=false;capturingRange=false;setStatus("Calibration cancelled: not enough input samples were collected.");return;}
         if(capturingCenter){
             centerLx=(int)Math.round(captureLx/calibrationCaptureSamples);centerLy=(int)Math.round(captureLy/calibrationCaptureSamples);
@@ -355,7 +356,7 @@ public class MainActivity extends Activity {
             rangeCalibrated=(maxLx-minLx)>=100&&(maxLy-minLy)>=100&&(maxRx-minRx)>=100&&(maxRy-minRy)>=100;
         }
         capturingCenter=false;capturingRange=false;saveStickCalibration();refreshStickScreen();
-        setStatus(capturingRange&&!rangeCalibrated
+        setStatus(wasRangeCapture&&!rangeCalibrated
             ?"Range capture saved, but the sweep was incomplete. Repeat and move each stick through all directions."
             :"Stick calibration captured and saved on this Android device.");
     }
