@@ -41,12 +41,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private LinearLayout content, nav;
     private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout;
     private StickPadView leftStickView, rightStickView;
-    private TextView sessionStatsView;
-    private long sessionStartedAt=0L, sessionInputReports=0L, sessionPressEvents=0L;
-    private final long[] sessionButtonPresses=new long[19];
-    private final boolean[] previousButtonState=new boolean[19];
-    private final Handler statsHandler=new Handler(Looper.getMainLooper());
-    private final Runnable statsTicker=new Runnable(){@Override public void run(){refreshSessionStats();if(controllerConnected())statsHandler.postDelayed(this,1000);}};
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
@@ -281,16 +275,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("DIAGNOSTICS","Connection health and controller data");
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
         diagnostics=card(content,bluetoothConnected()?"BLUETOOTH INPUT ACTIVE\nLive gamepad input is available. USB-only feature reports are not available in this connection mode.":"Connect a controller to view connection diagnostics.",0xFFFFFFFF);
-        section("SESSION STATISTICS");
-        sessionStatsView=card(content,sessionStatsText(),0xFFFFFFFF);
-        if(controllerConnected())startStatsTicker();
         section(bluetoothConnected()?"BLUETOOTH INPUT SNAPSHOT":"USB INPUT REPORT");
         raw=card(content,bluetoothConnected()?"RAW USB REPORT NOT AVAILABLE\nThe current connection uses Android Bluetooth gamepad events.":"No USB input report received yet.",0xFF9AA8B7);
         raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         section("CAPABILITY NOTES");
         infoCard("LIVE INPUT","Analog sticks, buttons and triggers are tested over USB and supported Bluetooth gamepad connections.");
-        infoCard("USB FEATURE DATA","Firmware and lifetime usage information require USB HID feature-report support. These values are not fabricated when the controller or connection does not provide them.");
-        infoCard("BLUETOOTH MODE","Android exposes standard gamepad axes and key events. Advanced raw Bluetooth reports and controller output controls are outside this input path.");
+        infoCard("CONTROLLER LIFETIME DATA","When connected by USB, DualTester requests the controller's supported firmware and lifetime usage feature reports, including stored button-use counters where the controller returns them. This is controller-stored data, not an app session estimate. Some fields may be unavailable depending on controller model, firmware or response.");
+        infoCard("BLUETOOTH LIMITATION","Bluetooth mode can test live input, but Android does not expose the raw DualSense feature reports needed to read its stored lifetime counters. Connect by USB to request the controller-reported lifetime data.");
     }
 
     private void buildSettings(){
@@ -437,7 +428,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return Math.max(0f,Math.min(1f,value));
     }
     private void updateBluetoothMotion(MotionEvent e){
-        sessionInputReports++;
         currentLx=axisByte(readStickAxis(e,MotionEvent.AXIS_X,MotionEvent.AXIS_X));
         currentLy=axisByte(readStickAxis(e,MotionEvent.AXIS_Y,MotionEvent.AXIS_Y));
         // Android's standard joystick layout uses Z/RZ for the right stick. Some
@@ -462,7 +452,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         bluetoothMotionButtons[2]=hatY>0;bluetoothMotionButtons[3]=hatX<0;
         bluetoothMotionButtons[17]=(e.getButtonState()&MotionEvent.BUTTON_PRIMARY)!=0;
         bluetoothMotionButtons[18]=(e.getButtonState()&MotionEvent.BUTTON_SECONDARY)!=0;
-        recordButtonTransitions(combinedBluetoothButtons());
         renderBluetoothButtons();
         updateDashboard();
     }
@@ -483,7 +472,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private int extraButtonIndex(int key){
         switch(key){
-            case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_VOLUME_MUTE:return 18;
+            case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_VOLUME_MUTE:case 248:return 18; // KEYCODE_MICMUTE (Android keycode 248)
             case KeyEvent.KEYCODE_BUTTON_1:return 17;
             case KeyEvent.KEYCODE_BUTTON_2:return 18;
             case KeyEvent.KEYCODE_ENTER:return 17;
@@ -491,7 +480,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }
     }
     private boolean[] combinedBluetoothButtons(){boolean[] state=new boolean[19];for(int i=0;i<19;i++)state[i]=bluetoothKeyButtons[i]||bluetoothMotionButtons[i];return state;}
-    private void recordButtonTransitions(boolean[] state){for(int i=0;i<state.length;i++){if(state[i]&&!previousButtonState[i]){sessionPressEvents++;sessionButtonPresses[i]++;}previousButtonState[i]=state[i];}}
     private int buttonIndex(int key){
         switch(key){
             case KeyEvent.KEYCODE_DPAD_UP:return 0;case KeyEvent.KEYCODE_DPAD_RIGHT:return 1;case KeyEvent.KEYCODE_DPAD_DOWN:return 2;case KeyEvent.KEYCODE_DPAD_LEFT:return 3;
@@ -505,12 +493,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean handleBluetoothKey(KeyEvent e,boolean down){
         InputDevice source=e.getDevice();
         if(!isDualSenseInput(source))return false;
-        if(bluetoothDeviceId!=e.getDeviceId()){bluetoothDeviceId=e.getDeviceId();bluetoothMode=true;if(sessionStartedAt==0L)beginSession();}
+        if(bluetoothDeviceId!=e.getDeviceId()){bluetoothDeviceId=e.getDeviceId();bluetoothMode=true;}
         int index=buttonIndex(e.getKeyCode());if(index<0)index=extraButtonIndex(e.getKeyCode());if(index<0)return false;
         boolean changed=bluetoothKeyButtons[index]!=down;
         bluetoothKeyButtons[index]=down;
-        if(changed)recordButtonTransitions(combinedBluetoothButtons());
-        renderBluetoothButtons();refreshSessionStats();
+        renderBluetoothButtons();
         return true;
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
@@ -522,7 +509,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                 if(bluetoothDeviceId!=event.getDeviceId()){bluetoothDeviceId=event.getDeviceId();bluetoothMode=true;if(sessionStartedAt==0L)beginSession();}
                 boolean down=action==MotionEvent.ACTION_BUTTON_PRESS;
                 boolean changed=bluetoothKeyButtons[17]!=down;bluetoothKeyButtons[17]=down;
-                if(changed)recordButtonTransitions(combinedBluetoothButtons());
                 renderBluetoothButtons();refreshSessionStats();return true;
             }
         }
@@ -767,36 +753,19 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return true;
     }
 
-    private void beginSession(){
-        sessionStartedAt=SystemClock.elapsedRealtime();sessionInputReports=0L;sessionPressEvents=0L;
-        java.util.Arrays.fill(sessionButtonPresses,0L);java.util.Arrays.fill(previousButtonState,false);
-        statsHandler.removeCallbacks(statsTicker);statsHandler.post(statsTicker);refreshSessionStats();
-    }
-    private void startStatsTicker(){if(sessionStartedAt==0L)beginSession();statsHandler.removeCallbacks(statsTicker);statsHandler.post(statsTicker);}
-    private String sessionStatsText(){
-        long elapsed=sessionStartedAt==0L?0L:(SystemClock.elapsedRealtime()-sessionStartedAt)/1000L;
-        long hours=elapsed/3600,minutes=(elapsed%3600)/60,seconds=elapsed%60;
-        StringBuilder out=new StringBuilder();
-        out.append(String.format(Locale.US,"SESSION RUNTIME   %02d:%02d:%02d",hours,minutes,seconds));
-        out.append(String.format(Locale.US,"\nINPUT SAMPLES   %,d\nBUTTON PRESS EVENTS   %,d\n\nBUTTON PRESS COUNTS",sessionInputReports,sessionPressEvents));
-        for(int i=0;i<buttonNames.length;i++)out.append(String.format(Locale.US,"\n%-12s %,d",buttonNames[i],sessionButtonPresses[i]));
-        return out.toString();
-    }
-    private void refreshSessionStats(){if(sessionStatsView!=null)sessionStatsView.setText(sessionStatsText());}
-
     private void refreshDiagnostics(){
         final UsbDeviceConnection active=connection;
         final int intf=diagnosticsInterfaceId;
         final boolean edge=diagnosticsEdge;
         if(active==null||intf<0){
             if(diagnostics!=null){
-                if(bluetoothConnected())diagnostics.setText("BLUETOOTH CONNECTED\nLive controller input is active. Firmware and lifetime feature reports require USB HID and are not available through Android's standard Bluetooth gamepad interface.\n\nConnect the controller with USB-C and tap Connect via USB to read lifetime data.");
+                if(bluetoothConnected())diagnostics.setText("BLUETOOTH CONNECTED\nLive controller input is active. Android's Bluetooth gamepad interface does not expose the USB HID feature reports required to read the controller's stored lifetime counters.\n\nConnect by USB to request supported controller-stored lifetime data.");
                 else diagnostics.setText("NO CONTROLLER CONNECTED\nConnect via USB or pair the controller over Bluetooth.\n\nFirmware and lifetime feature reports require a USB connection.");
             }
             if(raw!=null&&bluetoothConnected())raw.setText("BLUETOOTH INPUT SNAPSHOT\nAndroid does not expose raw DualSense Bluetooth HID packets to ordinary apps. This snapshot shows decoded gamepad data instead.\n\n"+String.format(Locale.US,"Left stick: %d, %d\nRight stick: %d, %d\nTriggers: L2 %d / R2 %d\n\nButtons: %s",currentLx,currentLy,currentRx,currentRy,currentL2,currentR2,currentButtonText));
             return;
         }
-        if(diagnostics!=null)diagnostics.setText("USB CONNECTED\nRequesting controller firmware and lifetime data…");
+        if(diagnostics!=null)diagnostics.setText("USB CONNECTED\nRequesting controller-reported firmware and lifetime data…");
         Thread old=diagnosticsReader;
         if(old!=null&&old.isAlive())old.interrupt();
         diagnosticsReader=new Thread(()->{
@@ -816,7 +785,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         boolean[] n=new boolean[19];int h=a&15;n[0]=h==0||h==1||h==7;n[1]=h==1||h==2||h==3;n[2]=h==3||h==4||h==5;n[3]=h==5||h==6||h==7;
         n[4]=(a&16)!=0;n[5]=(a&32)!=0;n[6]=(a&64)!=0;n[7]=(a&128)!=0;
         n[8]=(bb&1)!=0;n[9]=(bb&2)!=0;n[10]=(bb&4)!=0;n[11]=(bb&8)!=0;n[12]=(bb&16)!=0;n[13]=(bb&32)!=0;n[14]=(bb&64)!=0;n[15]=(bb&128)!=0;n[16]=(cc&1)!=0;n[17]=(cc&2)!=0;n[18]=(cc&4)!=0;
-        recordButtonTransitions(n);sessionInputReports++;
         StringBuilder pressed=new StringBuilder();for(int i=0;i<n.length;i++)if(n[i]){if(pressed.length()>0)pressed.append("  ·  ");pressed.append(buttonNames[i]);}
         currentLx=lx;currentLy=ly;currentRx=rx;currentRy=ry;currentL2=l2;currentR2=r2;
         currentButtonText=pressed.length()==0?"No buttons pressed":pressed.toString();
@@ -839,8 +807,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         bluetoothMode=false;bluetoothDeviceId=-1;bluetoothSearchRequested=false;
-        statsHandler.removeCallbacks(statsTicker);sessionStartedAt=0L;sessionInputReports=0L;sessionPressEvents=0L;
-        java.util.Arrays.fill(sessionButtonPresses,0L);java.util.Arrays.fill(previousButtonState,false);
         java.util.Arrays.fill(bluetoothKeyButtons,false);
         java.util.Arrays.fill(bluetoothMotionButtons,false);
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
