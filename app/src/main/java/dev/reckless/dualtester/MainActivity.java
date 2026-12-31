@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private TextView persistentCalibrationStatus;
     private volatile boolean persistentCalibrationRunning=false;
     private DualSensePersistentCalibration.Result pendingPersistentCalibration;
+    private UsbDeviceConnection pendingPersistentConnection;
     private boolean persistentCalibrationSaved=false;
     private volatile DualSenseUsbProtocol.Calibration motionCalibration;
     private StickPadView leftStickView, rightStickView;
@@ -386,6 +387,7 @@ public class MainActivity extends Activity {
         final int intf=diagnosticsInterfaceId;
         if(intf<0){setStatus("The controller USB interface is not ready.");return;}
         pendingPersistentCalibration=null;
+        pendingPersistentConnection=null;
         persistentCalibrationSaved=false;
         persistentCalibrationRunning=true;
         if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText("Preparing USB controller calibration…");
@@ -405,6 +407,7 @@ public class MainActivity extends Activity {
                 DualSensePersistentCalibration.Result result=engine.calibrateCenter();
                 ui.post(()->{
                     pendingPersistentCalibration=result;
+                    pendingPersistentConnection=active;
                     persistentCalibrationSaved=false;
                     if(persistentCalibrationStatus!=null){
                         persistentCalibrationStatus.setText(result.summary()+"\n\n"+
@@ -448,7 +451,7 @@ public class MainActivity extends Activity {
     }
 
     private void savePersistentCalibration(){
-        if(connection==null||pendingPersistentCalibration==null){setStatus("Reconnect the same controller and run calibration again before saving.");return;}
+        if(connection==null||pendingPersistentCalibration==null||connection!=pendingPersistentConnection){setStatus("The original controller connection is no longer active. Reconnect it and run the center calibration again before saving.");return;}
         if(persistentCalibrationRunning)return;
         final UsbDeviceConnection active=connection;
         final int intf=diagnosticsInterfaceId;
