@@ -187,7 +187,8 @@ public final class DualSenseUsbProtocol {
         report[4]=0x00;
         // Lightbar + mute LED + microphone state.
         report[2]=(byte)0x07;
-        report[9]=(byte)(muteLedMode&3);
+        int muteValue=muteLedMode==0?(micMuted?1:0):muteLedMode==1?0:muteLedMode==2?1:2;
+        report[9]=(byte)muteValue;
         report[10]=(byte)(micMuted?0x10:0x00);
         // Player LEDs, immediate update.
         report[2]|=0x10;
