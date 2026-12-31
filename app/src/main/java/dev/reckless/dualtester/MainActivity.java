@@ -375,8 +375,8 @@ public class MainActivity extends Activity {
     private void refreshStickScreen(){
         float[] l=calibratedStick(currentLx,currentLy,centerLx,centerLy,minLx,minLy,maxLx,maxLy);
         float[] r=calibratedStick(currentRx,currentRy,centerRx,centerRy,minRx,minRy,maxRx,maxRy);
-        if(leftStickView!=null)leftStickView.setPosition(Math.round(128+l[0]*127),Math.round(128+l[1]*127));
-        if(rightStickView!=null)rightStickView.setPosition(Math.round(128+r[0]*127),Math.round(128+r[1]*127));
+        if(leftStickView!=null){leftStickView.setPosition(Math.round(128+l[0]*127),Math.round(128+l[1]*127));leftStickView.setDeadzone(deadzonePercent);}
+        if(rightStickView!=null){rightStickView.setPosition(Math.round(128+r[0]*127),Math.round(128+r[1]*127));rightStickView.setDeadzone(deadzonePercent);}
         if(stickReadout!=null)stickReadout.setText(stickValuesText());
         if(drift!=null)drift.setText(driftText());
         if(stickHint!=null)stickHint.setText(sampleText());
