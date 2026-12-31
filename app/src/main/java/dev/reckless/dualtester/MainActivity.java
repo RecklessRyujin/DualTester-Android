@@ -31,6 +31,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private PopupWindow drawer;
     private View rootView;
     private UsbDeviceConnection connection;
+    private UsbDevice connectedUsbDevice;
     private UsbEndpoint inputEndpoint;
     private UsbInterface claimedInterface;
     private volatile boolean reading;
@@ -55,7 +56,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                 UsbDevice detached;
                 if(Build.VERSION.SDK_INT>=33)detached=i.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class);
                 else detached=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                if(connection!=null&&detached!=null&&detached.getDeviceName().equals(connection.getSerial())){
+                if(connection!=null&&detached!=null&&connectedUsbDevice!=null&&detached.getDeviceName().equals(connectedUsbDevice.getDeviceName())){
                     closeController();
                     setStatus("●  DISCONNECTED  ·  USB controller unplugged.");
                 }
@@ -664,6 +665,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             return false;
         }
         connection=c;
+        connectedUsbDevice=d;
         claimedInterface=chosen;
         inputEndpoint=in;
         diagnosticsInterfaceId=chosen.getId();
@@ -738,7 +740,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         java.util.Arrays.fill(bluetoothMotionButtons,false);
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
-        connection=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
+        connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
     @Override protected void onDestroy(){closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);super.onDestroy();}
 }
