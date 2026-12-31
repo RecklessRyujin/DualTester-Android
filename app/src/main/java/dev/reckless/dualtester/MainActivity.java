@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
     private boolean capturingCenter=false,capturingRange=false;
     private long calibrationCaptureStart=0;
     private int calibrationCaptureSamples=0;
-    private double captureLx=0,captureLy=0,captureRx=0,captureRy=0;
+    private double captureLx=0,captureLy=0,captureRx=0,captureRy=0,captureLx2=0,captureLy2=0,captureRx2=0,captureRy2=0;
     private int captureMinLx=255,captureMinLy=255,captureMinRx=255,captureMinRy=255;
     private int captureMaxLx=0,captureMaxLy=0,captureMaxRx=0,captureMaxRy=0;
     private TextView calibrationStatus,deadzoneLabel,effectiveReadout;
@@ -310,7 +310,7 @@ public class MainActivity extends Activity {
     private void startCenterCalibration(){
         if(connection==null){setStatus("Connect the controller by USB before calibrating.");return;}
         capturingCenter=true;capturingRange=false;calibrationCaptureStart=SystemClock.elapsedRealtime();calibrationCaptureSamples=0;
-        captureLx=captureLy=captureRx=captureRy=0;leftNoise=rightNoise=0;
+        captureLx=captureLy=captureRx=captureRy=0;captureLx2=captureLy2=captureRx2=captureRy2=0;leftNoise=rightNoise=0;
         if(calibrationStatus!=null)calibrationStatus.setText("CENTER CALIBRATION RUNNING\nRelease both sticks and leave them untouched for 3 seconds.");
         setStatus("Center calibration started. Do not touch either stick for 3 seconds.");
     }
@@ -326,8 +326,13 @@ public class MainActivity extends Activity {
         if(capturingCenter){
             centerLx=(int)Math.round(captureLx/calibrationCaptureSamples);centerLy=(int)Math.round(captureLy/calibrationCaptureSamples);
             centerRx=(int)Math.round(captureRx/calibrationCaptureSamples);centerRy=(int)Math.round(captureRy/calibrationCaptureSamples);
-            leftNoise=Math.max((float)Math.hypot((currentLx-centerLx)/127.0,(currentLy-centerLy)/127.0),0.0f);
-            rightNoise=Math.max((float)Math.hypot((currentRx-centerRx)/127.0,(currentRy-centerRy)/127.0),0.0f);
+            double n=calibrationCaptureSamples;
+            double lvx=Math.max(0,captureLx2/n-(captureLx/n)*(captureLx/n));
+            double lvy=Math.max(0,captureLy2/n-(captureLy/n)*(captureLy/n));
+            double rvx=Math.max(0,captureRx2/n-(captureRx/n)*(captureRx/n));
+            double rvy=Math.max(0,captureRy2/n-(captureRy/n)*(captureRy/n));
+            leftNoise=(float)(Math.sqrt(lvx+lvy)/127.0);
+            rightNoise=(float)(Math.sqrt(rvx+rvy)/127.0);
             deadzonePercent=Math.min(0.20f,Math.max(0.03f,Math.max(leftNoise,rightNoise)*1.5f+0.01f));
             if(deadzoneSlider!=null)deadzoneSlider.setProgress(Math.round(deadzonePercent*100));
         }else if(capturingRange){
@@ -870,9 +875,8 @@ public class MainActivity extends Activity {
             calibrationCaptureSamples++;
             if(capturingCenter){
                 captureLx+=currentLx;captureLy+=currentLy;captureRx+=currentRx;captureRy+=currentRy;
-                float ln=(float)Math.hypot((currentLx-centerLx)/127.0,(currentLy-centerLy)/127.0);
-                float rn=(float)Math.hypot((currentRx-centerRx)/127.0,(currentRy-centerRy)/127.0);
-                leftNoise=Math.max(leftNoise,ln);rightNoise=Math.max(rightNoise,rn);
+                captureLx2+=(double)currentLx*currentLx;captureLy2+=(double)currentLy*currentLy;
+                captureRx2+=(double)currentRx*currentRx;captureRy2+=(double)currentRy*currentRy;
             }else{
                 captureMinLx=Math.min(captureMinLx,currentLx);captureMinLy=Math.min(captureMinLy,currentLy);
                 captureMinRx=Math.min(captureMinRx,currentRx);captureMinRy=Math.min(captureMinRy,currentRy);
