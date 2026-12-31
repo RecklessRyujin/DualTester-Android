@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
     private LinearLayout content, nav;
     private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, lightValue, motionTelemetry, touchTelemetry, batteryTelemetry, headsetTelemetry;
     private View lightPreview;
+    private EditText colorHexInput;
+    private TextView effectSpeedValue;
     private volatile int selectedLightColor=Color.rgb(0,64,255);
     private volatile int lightingBaseColor=Color.rgb(0,64,255);
     private volatile int selectedLightEffect=0;
@@ -574,6 +576,17 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(-1,dp(42));previewParams.bottomMargin=dp(8);content.addView(lightPreview,previewParams);
         lightValue=text(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)),12,0xFFEAF0F4,true);
         content.addView(lightValue);
+        colorHexInput=new EditText(this);colorHexInput.setSingleLine(true);colorHexInput.setTextColor(0xFFEAF0F4);
+        colorHexInput.setHintTextColor(0xFF718394);colorHexInput.setHint("#0040FF");colorHexInput.setTextSize(13);
+        colorHexInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        colorHexInput.setText(String.format(Locale.US,"#%06X",(0xFFFFFF&selectedLightColor)));
+        content.addView(colorHexInput,new LinearLayout.LayoutParams(-1,dp(48)));
+        secondaryActionButton(content,"APPLY HEX COLOR",()->applyHexColor());
+        section("HSV COLOR MIXER");
+        addHsvSlider("HUE",0,359);
+        addHsvSlider("SATURATION",1,100);
+        addHsvSlider("VALUE / BRIGHTNESS",2,100);
+        section("RGB CHANNELS");
         addColorSlider("RED",0);addColorSlider("GREEN",1);addColorSlider("BLUE",2);
         addColorPreset("PLAYSTATION BLUE",0,64,255);
         addColorPreset("ICE",64,176,255);addColorPreset("TEAL",0,208,160);
@@ -589,9 +602,17 @@ public class MainActivity extends Activity {
         secondaryActionButton(content,"BLINK",()->setLightingEffect(2));
         secondaryActionButton(content,"RAINBOW",()->setLightingEffect(3));
         section("EFFECT SPEED");
-        secondaryActionButton(content,"SLOW · 0.5X",()->{lightingSpeed=0.5f;});
-        secondaryActionButton(content,"NORMAL · 1X",()->{lightingSpeed=1.0f;});
-        secondaryActionButton(content,"FAST · 2X",()->{lightingSpeed=2.0f;});
+        effectSpeedValue=text("SPEED  "+String.format(Locale.US,"%.2fX",lightingSpeed),10,0xFF55D99A,true);
+        content.addView(effectSpeedValue);
+        SeekBar speedSlider=new SeekBar(this);speedSlider.setMax(275);speedSlider.setProgress(Math.round((lightingSpeed-0.25f)*100));content.addView(speedSlider);
+        speedSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                lightingSpeed=0.25f+value/100f;
+                if(effectSpeedValue!=null)effectSpeedValue.setText("SPEED  "+String.format(Locale.US,"%.2fX",lightingSpeed));
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
         section("PLAYER INDICATORS");
         secondaryActionButton(content,"PLAYER LEDS · OFF",()->{selectedPlayerLeds=0;applyControllerLightColor();});
         secondaryActionButton(content,"PLAYER 1",()->{selectedPlayerLeds=0x04;applyControllerLightColor();});
@@ -612,6 +633,38 @@ public class MainActivity extends Activity {
         section("ADAPTIVE TRIGGERS");
         secondaryActionButton(content,"RESET BOTH TRIGGERS TO NO EFFECT",()->applyControllerLightColor());
     }
+    private void applyHexColor(){
+        if(colorHexInput==null)return;
+        String value=colorHexInput.getText().toString().trim();
+        if(!value.startsWith("#"))value="#"+value;
+        try{
+            if(value.length()!=7)throw new IllegalArgumentException();
+            selectedLightColor=Color.parseColor(value);lightingBaseColor=selectedLightColor;
+            refreshLightPreview();if(selectedLightEffect!=0)startLightingAnimation();
+            setStatus("Light bar color updated from HEX.");
+        }catch(Exception e){colorHexInput.setError("Enter a six-digit HEX color such as #0040FF");}
+    }
+    private void addHsvSlider(String label,int channel,int max){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(4),0,dp(4));
+        TextView name=text(label,9,0xFF9AA8B7,true);row.addView(name,new LinearLayout.LayoutParams(dp(112),-2));
+        SeekBar slider=new SeekBar(this);slider.setMax(max);
+        float[] hsv=new float[3];Color.colorToHSV(selectedLightColor,hsv);
+        slider.setProgress(channel==0?Math.round(hsv[0]):Math.round(hsv[channel]*100));
+        row.addView(slider,new LinearLayout.LayoutParams(0,dp(34),1));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                if(!fromUser)return;
+                float[] current=new float[3];Color.colorToHSV(selectedLightColor,current);
+                current[channel]=channel==0?value:value/100f;
+                selectedLightColor=Color.HSVToColor(current);lightingBaseColor=selectedLightColor;
+                refreshLightPreview();if(selectedLightEffect!=0)startLightingAnimation();
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        content.addView(row);
+    }
+
     private void addColorSlider(String label,int channel){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(4),0,dp(4));
         TextView name=text(label,10,0xFF9AA8B7,true);row.addView(name,new LinearLayout.LayoutParams(dp(54),-2));
@@ -636,6 +689,7 @@ public class MainActivity extends Activity {
     private void refreshLightPreview(){
         if(lightPreview!=null)lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
         if(lightValue!=null)lightValue.setText(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)));
+        if(colorHexInput!=null&&!colorHexInput.hasFocus())colorHexInput.setText(String.format(Locale.US,"#%06X",(0xFFFFFF&selectedLightColor)));
     }
     private void setLightingEffect(int effect){
         selectedLightEffect=effect;
