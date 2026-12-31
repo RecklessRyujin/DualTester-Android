@@ -267,6 +267,32 @@ public final class DualSenseDiagnostics {
         return hi<0x0200L?v:lo;
     }
 
+    private static String colorName(String code) {
+        switch(code){
+            case "00":return "White";
+            case "01":return "Midnight Black";
+            case "02":return "Cosmic Red";
+            case "03":return "Nova Pink";
+            case "04":return "Galactic Purple";
+            case "05":return "Starlight Blue";
+            case "06":return "Grey Camouflage";
+            case "07":return "Volcanic Red";
+            case "08":return "Sterling Silver";
+            case "09":return "Cobalt Blue";
+            case "10":return "Chroma Teal";
+            case "11":return "Chroma Indigo";
+            case "12":return "Chroma Pearl";
+            case "13":return "Techno Red";
+            case "30":return "30th Anniversary";
+            case "Z1":return "God of War Ragnarok";
+            case "Z2":return "Spider-Man 2";
+            case "Z3":return "Astro Bot";
+            case "Z4":return "Fortnite";
+            case "ZE":return "Genshin Impact";
+            default:return "Unmapped / special edition";
+        }
+    }
+
     private static long u32(byte[] b, int o) {
         if (o < 0 || o + 3 >= b.length) return 0;
         return ((long) b[o] & 255) | (((long) b[o + 1] & 255) << 8)
