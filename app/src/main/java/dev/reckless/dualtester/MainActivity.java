@@ -452,20 +452,20 @@ public class MainActivity extends Activity {
         return out.toString().trim();
     }
     private void copyReportToClipboard(){
-        StringBuilder json=new StringBuilder("{\\n");
-        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\\n");
-        json.append("  \\"connection\\": \\"USB\\",\\n");
-        json.append("  \\"stickCalibration\\": {\\"center\\":[")
+        StringBuilder json=new StringBuilder("{\n");
+        json.append("  \"device\": \"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\",\n");
+        json.append("  \"connection\": \"USB\",\n");
+        json.append("  \"stickCalibration\": {\"center\":[")
             .append(centerLx).append(',').append(centerLy).append(',').append(centerRx).append(',').append(centerRy)
-            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\\n");
-        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\\n");
-        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\\n}");
+            .append("],\"deadzonePercent\":").append(Math.round(deadzonePercent*100)).append("},\n");
+        json.append("  \"latestInput\": \"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\",\n");
+        json.append("  \"diagnostics\": \"").append(jsonEscape(latestDiagnosticsText)).append("\"\n}");
         android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",json.toString()));
         setStatus("Device report copied to clipboard.");
     }
     private String jsonEscape(String value){
-        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\\n","\\\\n").replace("\\r","\\\\r");
+        return value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r");
     }
 
     private void buildDiagnostics(){
