@@ -465,8 +465,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }
         return super.onGenericMotionEvent(event);
     }
-    @Override public boolean onKeyDown(int keyCode,KeyEvent event){return handleBluetoothKey(event,true)||super.onKeyDown(keyCode,event);}
-    @Override public boolean onKeyUp(int keyCode,KeyEvent event){return handleBluetoothKey(event,false)||super.onKeyUp(keyCode,event);}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&handleBluetoothKey(event,true))return true;
+        if(event.getAction()==KeyEvent.ACTION_UP&&handleBluetoothKey(event,false))return true;
+        return super.dispatchKeyEvent(event);
+    }
     @Override public void onInputDeviceAdded(int deviceId){scanBluetoothController();}
     @Override public void onInputDeviceChanged(int deviceId){scanBluetoothController();}
     @Override public void onInputDeviceRemoved(int deviceId){
