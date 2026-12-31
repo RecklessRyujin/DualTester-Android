@@ -31,9 +31,9 @@ public class MainActivity extends Activity {
     private Thread reader, diagnosticsReader;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout content, nav;
-    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, lightValue;
+    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, lightValue, motionTelemetry, touchTelemetry, batteryTelemetry, headsetTelemetry;
     private View lightPreview;
-    private int selectedLightColor=Color.rgb(0,64,255);
+    private int selectedLightColor=Color.rgb(0,64,255);\n    private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;\n    private boolean selectedMicMuted=false;\n    private DualSenseUsbProtocol.Snapshot latestSnapshot;
     private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private int currentLx=128,currentLy=128,currentRx=128,currentRy=128,currentL2=0,currentR2=0;
     private String currentButtonText="No buttons pressed";
     private final String[] tabNames={"HOME","STICKS","BUTTONS","DIAGNOSTICS","SETTINGS"};
-    private final String[] buttonNames={"D-pad Up","D-pad Right","D-pad Down","D-pad Left","Square","Cross","Circle","Triangle","L1","R1","L2","R2","Create","Options","L3","R3","PS","Touchpad","Mute"};
+    private final String[] buttonNames=DualSenseUsbProtocol.BUTTON_NAMES;
     private final BroadcastReceiver permissionReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
             if(UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())){
@@ -258,11 +258,21 @@ public class MainActivity extends Activity {
     }
 
     private void buildDiagnostics(){
-        heading("DIAGNOSTICS","Connection health and controller data");
+        heading("DIAGNOSTICS","Full USB HID telemetry and controller data");
+        diagnostics=card(content,"Connect a DualSense over USB to read controller information.",0xFFFFFFFF);
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
+        section("BATTERY & HEADSET");
+        batteryTelemetry=card(content,"Battery telemetry will appear when a full USB input report is received.",0xFFFFFFFF);
+        headsetTelemetry=card(content,"Headset telemetry unavailable.",0xFFB9C5D1);
+        section("MOTION SENSORS");
+        motionTelemetry=card(content,"Gyroscope and accelerometer data will appear here.",0xFFFFFFFF);
+        section("TOUCHPAD CONTACTS");
+        touchTelemetry=card(content,"Touchpad contact data will appear here.",0xFFFFFFFF);
+        section("RAW USB INPUT REPORT");
+        raw=card(content,"No USB input report received yet.",0xFF9AA8B7);
         raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
-        section("CAPABILITY NOTES");
-        infoCard("CONTROLLER LIFETIME DATA","When connected by USB, DualTester requests the controller's supported firmware and lifetime usage feature reports, including stored button-use counters where the controller returns them. This is controller-stored data, not an app session estimate. Some fields may be unavailable depending on controller model, firmware or response.");
+        section("CONTROLLER LIFETIME DATA");
+        infoCard("CONTROLLER-STORED USAGE","Firmware and lifetime usage are requested directly from the controller using USB HID feature reports. These are controller-stored values, not app session estimates. Availability depends on model and firmware.");
     }
 
     private void buildSettings(){
@@ -289,23 +299,36 @@ public class MainActivity extends Activity {
     }
 
     private void buildLightingControls(){
+        TextView note=text("Configure DualSense light bar, player indicators and mute-light behavior using USB HID output reports.",11,0xFF9AA8B7,false);
         note.setPadding(0,0,0,dp(10));content.addView(note);
         lightPreview=new View(this);
         lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(-1,dp(42));previewParams.bottomMargin=dp(8);content.addView(lightPreview,previewParams);
         lightValue=text(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)),12,0xFFEAF0F4,true);
         content.addView(lightValue);
-        addColorSlider("RED",0);
-        addColorSlider("GREEN",1);
-        addColorSlider("BLUE",2);
+        addColorSlider("RED",0);addColorSlider("GREEN",1);addColorSlider("BLUE",2);
         addColorPreset("BLUE  ·  DEFAULT",0,64,255);
-        addColorPreset("RED",255,0,0);
-        addColorPreset("GREEN",0,255,80);
-        addColorPreset("PURPLE",160,32,255);
-        addColorPreset("WHITE",255,255,255);
+        addColorPreset("RED",255,0,0);addColorPreset("GREEN",0,255,80);
+        addColorPreset("PURPLE",160,32,255);addColorPreset("WHITE",255,255,255);
         addColorPreset("ORANGE",255,96,0);
         actionButton(content,"APPLY LIGHT BAR COLOR",()->applyControllerLightColor());
-        secondaryActionButton(content,"RESET DEFAULT BLUE",()->{selectedLightColor=Color.rgb(0,64,255);refreshLightPreview();applyControllerLightColor();});
+        secondaryActionButton(content,"RESET DEFAULT BLUE",()->{selectedLightColor=Color.rgb(0,64,255);selectedPlayerLeds=4;selectedLedBrightness=0;selectedMuteLedMode=0;selectedMicMuted=false;refreshLightPreview();applyControllerLightColor();});
+        section("PLAYER INDICATORS");
+        secondaryActionButton(content,"PLAYER LEDS · ALL",()->{selectedPlayerLeds=0x1F;applyControllerLightColor();});
+        secondaryActionButton(content,"PLAYER LEDS · CENTER",()->{selectedPlayerLeds=0x04;applyControllerLightColor();});
+        secondaryActionButton(content,"PLAYER LEDS · OFF",()->{selectedPlayerLeds=0;applyControllerLightColor();});
+        section("PLAYER LED BRIGHTNESS");
+        secondaryActionButton(content,"BRIGHT",()->{selectedLedBrightness=0;applyControllerLightColor();});
+        secondaryActionButton(content,"DIM",()->{selectedLedBrightness=1;applyControllerLightColor();});
+        secondaryActionButton(content,"OFF",()->{selectedLedBrightness=2;applyControllerLightColor();});
+        section("MUTE LIGHT");
+        secondaryActionButton(content,"MUTE LIGHT · AUTO",()->{selectedMuteLedMode=0;applyControllerLightColor();});
+        secondaryActionButton(content,"MUTE LIGHT · OFF",()->{selectedMuteLedMode=0;selectedMicMuted=false;applyControllerLightColor();});
+        secondaryActionButton(content,"MUTE LIGHT · ON",()->{selectedMuteLedMode=1;applyControllerLightColor();});
+        secondaryActionButton(content,"MUTE LIGHT · BLINK",()->{selectedMuteLedMode=2;applyControllerLightColor();});
+        secondaryActionButton(content,"MIC MUTED STATE · TOGGLE",()->{selectedMicMuted=!selectedMicMuted;applyControllerLightColor();});
+        section("ADAPTIVE TRIGGERS");
+        secondaryActionButton(content,"RESET BOTH TRIGGERS TO NO EFFECT",()->applyControllerLightColor());
     }
     private void addColorSlider(String label,int channel){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(4),0,dp(4));
@@ -333,34 +356,22 @@ public class MainActivity extends Activity {
         if(lightValue!=null)lightValue.setText(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)));
     }
     private void applyControllerLightColor(){
+        if(connection==null){setStatus("Connect the controller by USB before applying controller output settings.");return;}
         final UsbDeviceConnection active=connection;
         final UsbEndpoint endpoint=outputEndpoint;
         final int intf=diagnosticsInterfaceId;
-        final int color=selectedLightColor;
-        setStatus("Sending light bar color over USB…");
+        final byte[] report=DualSenseUsbProtocol.buildOutput(selectedLightColor,selectedPlayerLeds,selectedLedBrightness,selectedMuteLedMode,selectedMicMuted,true);
+        setStatus("Sending controller output settings over USB…");
         new Thread(()->{
-            byte[] report=new byte[48];
-            report[0]=0x02;
-            report[2]=0x04;
-            report[45]=(byte)Color.red(color);
-            report[46]=(byte)Color.green(color);
-            report[47]=(byte)Color.blue(color);
             int sent=-1;
-            try{
-                if(endpoint!=null)sent=active.bulkTransfer(endpoint,report,report.length,1000);
-                if(sent<0){
-                    byte[] controlPayload=new byte[47];
-                    System.arraycopy(report,1,controlPayload,0,controlPayload.length);
-                    sent=active.controlTransfer(0x21,0x09,0x0202,intf,controlPayload,controlPayload.length,1000);
-                }
-            }catch(Exception ignored){}
+            try{sent=DualSenseUsbProtocol.sendOutput(active,endpoint,intf,report);}catch(Exception ignored){}
             final int result=sent;
             ui.post(()->{
                 if(connection!=active)return;
-                if(result>=0)setStatus("Light bar color command sent over USB. Check the controller.");
-                else setStatus("The controller did not accept the USB lighting command. The HID output endpoint may be unavailable.");
+                if(result>=0)setStatus("Controller output report sent over USB. Check the light bar, player LEDs and mute light.");
+                else setStatus("Controller rejected the USB output report. Check the HID output endpoint and cable.");
             });
-        },"DualSense-Light-Output").start();
+        },"DualSense-USB-Output").start();
     }
 
     private void showDrawer(){
@@ -633,22 +644,23 @@ public class MainActivity extends Activity {
         reader=new Thread(()->{byte[] packet=new byte[Math.max(64,endpoint.getMaxPacketSize())];while(reading&&connection==active){int n=active.bulkTransfer(endpoint,packet,packet.length,100);if(n>0){byte[] copy=new byte[n];System.arraycopy(packet,0,copy,0,n);ui.post(()->{if(connection==active)parseReport(copy);});}}},"DualSense-Input");reader.start();
     }
     private void parseReport(byte[] b){
-        int o=b.length>=64&&(b[0]&255)==1?1:0;if(b.length<o+10)return;
-        int lx=u(b,o),ly=u(b,o+1),rx=u(b,o+2),ry=u(b,o+3),l2=u(b,o+4),r2=u(b,o+5),a=u(b,o+7),bb=u(b,o+8),cc=u(b,o+9);
-        boolean[] n=new boolean[19];int h=a&15;n[0]=h==0||h==1||h==7;n[1]=h==1||h==2||h==3;n[2]=h==3||h==4||h==5;n[3]=h==5||h==6||h==7;
-        n[4]=(a&16)!=0;n[5]=(a&32)!=0;n[6]=(a&64)!=0;n[7]=(a&128)!=0;
-        n[8]=(bb&1)!=0;n[9]=(bb&2)!=0;n[10]=(bb&4)!=0;n[11]=(bb&8)!=0;n[12]=(bb&16)!=0;n[13]=(bb&32)!=0;n[14]=(bb&64)!=0;n[15]=(bb&128)!=0;n[16]=(cc&1)!=0;n[17]=(cc&2)!=0;n[18]=(cc&4)!=0;
-        StringBuilder pressed=new StringBuilder();for(int i=0;i<n.length;i++)if(n[i]){if(pressed.length()>0)pressed.append("  ·  ");pressed.append(buttonNames[i]);}
-        currentLx=lx;currentLy=ly;currentRx=rx;currentRy=ry;currentL2=l2;currentR2=r2;
-        currentButtonText=pressed.length()==0?"No buttons pressed":pressed.toString();
-        samples++;sumLx+=lx;sumLy+=ly;sumRx+=rx;sumRy+=ry;
+        DualSenseUsbProtocol.Snapshot snapshot=DualSenseUsbProtocol.parseInput(b);
+        if(snapshot==null)return;
+        latestSnapshot=snapshot;
+        currentLx=snapshot.lx;currentLy=snapshot.ly;currentRx=snapshot.rx;currentRy=snapshot.ry;
+        currentL2=snapshot.l2;currentR2=snapshot.r2;
+        currentButtonText=snapshot.pressedButtons();
+        samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         refreshStickScreen();
-        if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
+        if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
         if(buttons!=null)buttons.setText(currentButtonText);
-        if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("USB HID INPUT REPORT  ·  "+b.length+" BYTES\n"+hex.toString().trim());}
+        if(batteryTelemetry!=null)batteryTelemetry.setText(snapshot.batteryText());
+        if(headsetTelemetry!=null)headsetTelemetry.setText(snapshot.headsetText());
+        if(motionTelemetry!=null)motionTelemetry.setText(snapshot.motionText());
+        if(touchTelemetry!=null)touchTelemetry.setText(snapshot.touchText());
+        if(raw!=null&&showRaw)raw.setText("USB HID INPUT REPORT  ·  "+b.length+" BYTES\n"+DualSenseUsbProtocol.hex(b,64));
         updateDashboard();
     }
-    private int u(byte[] b,int i){return b[i]&255;}
     private void setStatus(String s){
         if(s!=null)s=s.replace("\\n","  ·  ");
         if(status!=null){
