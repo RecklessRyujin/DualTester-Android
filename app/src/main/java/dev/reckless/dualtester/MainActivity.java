@@ -30,7 +30,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean bluetoothSearchRequested=false;
     private PopupWindow drawer;
     private View rootView;
-    private UsbDeviceConnection connection;
+    private volatile UsbDeviceConnection connection;
     private UsbDevice connectedUsbDevice;
     private UsbEndpoint inputEndpoint;
     private UsbInterface claimedInterface;
@@ -211,9 +211,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("ANALOG STICKS","Live input and resting-position inspection");
         sticks=card(content,String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy),0xFFFFFFFF);
         section("CENTERING / DRIFT CHECK");
-        drift=card(content,"Move both sticks through their range, then release them. Resting offsets will be shown here.",0xFFB9C5D1);
+        drift=card(content,String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\n%s",(currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0,bluetoothConnected()?"Bluetooth axes reported by Android.":"Release the sticks to inspect their resting position."),0xFFB9C5D1);
         section("SAMPLE STATISTICS");
-        stickHint=card(content,"Samples: 0\nAverage position: waiting for input",0xFF9AA8B7);
+        stickHint=card(content,samples==0?"Samples: 0\nAverage position: waiting for input":String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples),0xFF9AA8B7);
         actionButton(content,"RESET SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;if(stickHint!=null)stickHint.setText("Samples: 0\nAverage position: waiting for input");});
         infoCard("HOW TO TEST","Release each stick without touching it. A persistent non-zero offset can indicate centering error, but this raw test alone cannot confirm physical stick drift.");
     }
@@ -378,8 +378,24 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((v+1f)*127.5f)));}
     private int triggerByte(float v){
-        if(v<0f)v=(v+1f)*0.5f;
         return Math.max(0,Math.min(255,Math.round(v*255f)));
+    }
+    private float normalizedTrigger(MotionEvent event,int axis,int fallbackAxis){
+        InputDevice device=event.getDevice();
+        int selectedAxis=axis;
+        InputDevice.MotionRange range=device==null?null:device.getMotionRange(axis,event.getSource());
+        if(range==null){
+            selectedAxis=fallbackAxis;
+            range=device==null?null:device.getMotionRange(selectedAxis,event.getSource());
+        }
+        float value=event.getAxisValue(selectedAxis);
+        if(range!=null){
+            float span=range.getMax()-range.getMin();
+            if(span>0f)value=(value-range.getMin())/span;
+        }else if(value<0f){
+            value=(value+1f)*0.5f;
+        }
+        return Math.max(0f,Math.min(1f,value));
     }
     private void updateBluetoothMotion(MotionEvent e){
         currentLx=axisByte(e.getAxisValue(MotionEvent.AXIS_X));
@@ -390,10 +406,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         if(Math.abs(ry)<0.001f&&Math.abs(alternateRy)>0.001f)ry=alternateRy;
         currentRx=axisByte(rx);currentRy=axisByte(ry);
 
-        float lt=e.getAxisValue(MotionEvent.AXIS_LTRIGGER),rt=e.getAxisValue(MotionEvent.AXIS_RTRIGGER);
-        if(lt<=0f)lt=e.getAxisValue(MotionEvent.AXIS_BRAKE);
-        if(rt<=0f)rt=e.getAxisValue(MotionEvent.AXIS_GAS);
-        currentL2=triggerByte(lt);currentR2=triggerByte(rt);
+        currentL2=triggerByte(normalizedTrigger(e,MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_BRAKE));
+        currentR2=triggerByte(normalizedTrigger(e,MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_GAS));
 
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy));
