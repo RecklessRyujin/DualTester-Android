@@ -882,7 +882,8 @@ public class MainActivity extends Activity {
         panel.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
         ScrollView drawerScroll=new ScrollView(this);
         drawerScroll.setFillViewport(true);
-        drawerScroll.setVerticalScrollBarEnabled(true);\n        drawerScroll.setScrollbarFadingEnabled(false);
+        drawerScroll.setVerticalScrollBarEnabled(true);
+        drawerScroll.setScrollbarFadingEnabled(false);
         drawerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         drawerScroll.setBackgroundColor(0xFF0E1720);
         panel.setPadding(dp(18),dp(26),dp(18),dp(18));panel.setBackgroundColor(0xFF0E1720);
