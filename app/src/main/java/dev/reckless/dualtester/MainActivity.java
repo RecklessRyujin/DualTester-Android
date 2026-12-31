@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private String latestDiagnosticsText="Controller diagnostics have not been read yet.";
     private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality,rawFieldDetails,sensorCalibrationDetails,overviewSummary;
     private DualSenseControllerView homeControllerView;
+    private ConnectionQualityView connectionQualityGraph;
     private LinearLayout usageHeatmap;
     private final long[] liveButtonPresses=new long[DualSenseUsbProtocol.BUTTON_NAMES.length];
     private final boolean[] previousButtons=new boolean[DualSenseUsbProtocol.BUTTON_NAMES.length];
@@ -578,6 +579,11 @@ public class MainActivity extends Activity {
         diagnostics=card(content,"Connect a DualSense over USB to read controller information.",0xFFFFFFFF);
         section("USB CONNECTION QUALITY");
         connectionQuality=card(content,"Waiting for USB input reports…",0xFFFFFFFF);
+        connectionQualityGraph=new ConnectionQualityView(this);
+        connectionQualityGraph.setBackground(rounded(0xFF111A23,0xFF2B3B48,dp(12)));
+        LinearLayout.LayoutParams qualityGraphParams=new LinearLayout.LayoutParams(-1,dp(94));
+        qualityGraphParams.topMargin=dp(8);qualityGraphParams.bottomMargin=dp(12);
+        content.addView(connectionQualityGraph,qualityGraphParams);
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
         section("BATTERY & HEADSET");
         batteryTelemetry=card(content,"Battery telemetry will appear when a full USB input report is received.",0xFFFFFFFF);
@@ -1120,6 +1126,7 @@ public class MainActivity extends Activity {
         }
         if(livePressDetails!=null)livePressDetails.setText(livePressText());
         if(connectionQuality!=null)connectionQuality.setText(linkMonitor.summary(SystemClock.elapsedRealtime()));
+        if(connectionQualityGraph!=null)connectionQualityGraph.setHistory(linkMonitor.history());
         currentLx=snapshot.lx;currentLy=snapshot.ly;currentRx=snapshot.rx;currentRy=snapshot.ry;
         currentL2=snapshot.l2;currentR2=snapshot.r2;
         currentButtonText=snapshot.pressedButtons();
