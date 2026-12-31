@@ -457,13 +457,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         renderBluetoothButtons();
         return true;
     }
-    @Override public boolean onGenericMotionEvent(MotionEvent event){
-        if(event.getAction()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
+        if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             if(bluetoothDeviceId!=event.getDeviceId())scanBluetoothController();
             if(bluetoothDeviceId==event.getDeviceId()){bluetoothMode=true;updateBluetoothMotion(event);return true;}
         }
-        return super.onGenericMotionEvent(event);
+        return super.dispatchGenericMotionEvent(event);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(event.getAction()==KeyEvent.ACTION_DOWN&&handleBluetoothKey(event,true))return true;
