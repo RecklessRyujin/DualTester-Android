@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
             final UsbDevice grantedDevice=d;
             boolean granted=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false);
             if(granted&&grantedDevice!=null){
-                setStatus("USB ACCESS GRANTED\\nConnecting automatically…");
+                setStatus("USB ACCESS GRANTED\nConnecting automatically…");
                 ui.post(()->openDeviceAfterPermission(grantedDevice,0));
             }else if(granted){
                 setStatus("USB access granted. Rechecking connected controller…");
@@ -639,7 +639,7 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=31)flags|=PendingIntent.FLAG_MUTABLE;
         PendingIntent pending=PendingIntent.getBroadcast(this,0,i,flags);
         usbManager.requestPermission(d,pending);
-        setStatus("◷  WAITING FOR USB PERMISSION\\nApprove the Android USB prompt. The app will connect automatically.");
+        setStatus("◷  WAITING FOR USB PERMISSION\nApprove the Android USB prompt. The app will connect automatically.");
     }
 
     private void openDeviceAfterPermission(UsbDevice d,int attempt){
@@ -662,7 +662,7 @@ public class MainActivity extends Activity {
                 setStatus("USB access granted. Waiting for Android to release the controller…");
                 final int next=attempt+1;
                 ui.postDelayed(()->openDeviceAfterPermission(targetDevice,next),300);
-            }else setStatus("●  CONNECTION FAILED\\nAndroid granted access but did not release the controller. Unplug and reconnect USB, then retry.");
+            }else setStatus("●  CONNECTION FAILED\nAndroid granted access but did not release the controller. Unplug and reconnect USB, then retry.");
             return;
         }
 
@@ -694,7 +694,7 @@ public class MainActivity extends Activity {
         }
         if(chosen==null||in==null){
             c.close();
-            setStatus("●  UNSUPPORTED USB INTERFACE\\nNo HID interrupt input endpoint found.");
+            setStatus("●  UNSUPPORTED USB INTERFACE\nNo HID interrupt input endpoint found.");
             return false;
         }
         if(!c.claimInterface(chosen,true)){
@@ -712,7 +712,7 @@ public class MainActivity extends Activity {
         String name=d.getProductName();
         if(name==null)name=diagnosticsEdge?"DualSense Edge":"DualSense";
         model.setText(name+String.format(Locale.US,"  ·  VID %04X / PID %04X",d.getVendorId(),d.getProductId()));
-        setStatus("●  CONNECTED\\nUSB input stream active.");
+        setStatus("●  CONNECTED\nUSB input stream active.");
         startReader();
         refreshDiagnostics();
         updateDashboard();
