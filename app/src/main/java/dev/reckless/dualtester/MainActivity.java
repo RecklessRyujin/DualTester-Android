@@ -50,6 +50,17 @@ public class MainActivity extends Activity {
     private boolean diagnosticsEdge=false, showRaw=true;
     private int samples=0;
     private double sumLx=0,sumLy=0,sumRx=0,sumRy=0;
+    private int centerLx=128,centerLy=128,centerRx=128,centerRy=128;
+    private int minLx=0,minLy=0,minRx=0,minRy=0,maxLx=255,maxLy=255,maxRx=255,maxRy=255;
+    private float deadzonePercent=0.08f,leftNoise=0,rightNoise=0;
+    private boolean capturingCenter=false,capturingRange=false;
+    private long calibrationCaptureStart=0;
+    private int calibrationCaptureSamples=0;
+    private double captureLx=0,captureLy=0,captureRx=0,captureRy=0;
+    private int captureMinLx=255,captureMinLy=255,captureMinRx=255,captureMinRy=255;
+    private int captureMaxLx=0,captureMaxLy=0,captureMaxRx=0,captureMaxRy=0;
+    private TextView calibrationStatus,deadzoneLabel,effectiveReadout;
+    private SeekBar deadzoneSlider;
     private int currentLx=128,currentLy=128,currentRx=128,currentRy=128,currentL2=0,currentR2=0;
     private String currentButtonText="No buttons pressed";
     private final String[] tabNames={"HOME","STICKS","BUTTONS","DIAGNOSTICS","SETTINGS"};
@@ -97,6 +108,7 @@ public class MainActivity extends Activity {
         }
         if(Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
         usbManager=(UsbManager)getSystemService(USB_SERVICE);
+        loadStickCalibration();
         IntentFilter filter=new IntentFilter(ACTION_USB_PERMISSION_RESULT);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if(Build.VERSION.SDK_INT>=33) registerReceiver(permissionReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
@@ -223,8 +235,26 @@ public class MainActivity extends Activity {
         drift=card(content,driftText(),0xFFB9C5D1);
         section("SAMPLE STATISTICS");
         stickHint=card(content,sampleText(),0xFF9AA8B7);
+        section("STICK CALIBRATION");
+        calibrationStatus=card(content,calibrationStatusText(),0xFFB7C4D0);
+        actionButton(content,"CALIBRATE CENTER / DEADZONE",()->startCenterCalibration());
+        secondaryActionButton(content,"CALIBRATE FULL STICK RANGE",()->startRangeCalibration());
+        secondaryActionButton(content,"RESET STICK CALIBRATION",()->resetStickCalibration());
+        deadzoneLabel=text("SOFTWARE DEADZONE  "+Math.round(deadzonePercent*100)+"%",11,0xFF55D99A,true);
+        deadzoneLabel.setPadding(0,dp(12),0,dp(4));content.addView(deadzoneLabel);
+        deadzoneSlider=new SeekBar(this);deadzoneSlider.setMax(20);deadzoneSlider.setProgress(Math.round(deadzonePercent*100));content.addView(deadzoneSlider);
+        deadzoneSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                deadzonePercent=value/100f;
+                if(deadzoneLabel!=null)deadzoneLabel.setText("SOFTWARE DEADZONE  "+value+"%");
+                saveStickCalibration();refreshStickScreen();
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+        effectiveReadout=card(content,effectiveStickText(),0xFFFFFFFF);
         actionButton(content,"RESET SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
-        infoCard("HOW TO INTERPRET","A centered stick should return close to X 128 / Y 128. A small offset can be normal. Compare the resting position over time; this screen reports raw input and does not apply a deadzone or claim a definitive hardware diagnosis.");
+        infoCard("IMPORTANT","This calibrates how DualTester interprets and displays stick input. Android's public USB HID API does not expose a supported command to rewrite the DualSense's internal analog-stick center or hardware deadzone. Your calibration is saved locally and does not alter controller firmware or affect other games.");
         refreshStickScreen();
     }
     private void addStickPanel(LinearLayout parent,StickPadView pad){
@@ -239,8 +269,79 @@ public class MainActivity extends Activity {
         return String.format(Locale.US,"LEFT     X %3d     Y %3d\nRIGHT  X %3d     Y %3d",currentLx,currentLy,currentRx,currentRy);
     }
     private String driftText(){
-        return String.format(Locale.US,"LEFT   X %+.3f   Y %+.3f\nRIGHT X %+.3f   Y %+.3f\n\nCenter reference: 128 / 128",
-            (currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0);
+        return String.format(Locale.US,"LEFT center offset  X %+.1f  Y %+.1f\nRIGHT center offset X %+.1f  Y %+.1f\n\nRest noise: L %.2f%%  ·  R %.2f%%",
+            centerLx-128,centerLy-128,centerRx-128,centerRy-128,leftNoise*100,rightNoise*100);
+    }
+    private String effectiveStickText(){
+        float[] l=calibratedStick(currentLx,currentLy,centerLx,centerLy,minLx,minLy,maxLx,maxLy);
+        float[] r=calibratedStick(currentRx,currentRy,centerRx,centerRy,minRx,minRy,maxRx,maxRy);
+        return String.format(Locale.US,"LEFT  raw %d / %d   calibrated %+.2f / %+.2f\nRIGHT raw %d / %d   calibrated %+.2f / %+.2f\n\nValues inside the %.0f%% radial deadzone are zeroed.",
+            currentLx,currentLy,l[0],l[1],currentRx,currentRy,r[0],r[1],deadzonePercent*100);
+    }
+    private float normalizeAxis(int value,int center,int min,int max){
+        if(value>=center)return Math.max(0f,Math.min(1f,(value-center)/(float)Math.max(1,max-center)));
+        return -Math.max(0f,Math.min(1f,(center-value)/(float)Math.max(1,center-min)));
+    }
+    private float[] calibratedStick(int x,int y,int cx,int cy,int minX,int minY,int maxX,int maxY){
+        float nx=normalizeAxis(x,cx,minX,maxX),ny=normalizeAxis(y,cy,minY,maxY);
+        float magnitude=(float)Math.sqrt(nx*nx+ny*ny);
+        if(magnitude<=deadzonePercent||magnitude==0)return new float[]{0,0};
+        float scaled=Math.min(1f,(magnitude-deadzonePercent)/(1f-deadzonePercent))/magnitude;
+        return new float[]{nx*scaled,ny*scaled};
+    }
+    private String calibrationStatusText(){
+        return String.format(Locale.US,"CENTER L %d/%d  ·  R %d/%d\nRANGE L X %d–%d Y %d–%d\nRANGE R X %d–%d Y %d–%d\nRest noise L %.2f%%  ·  R %.2f%%",
+            centerLx,centerLy,centerRx,centerRy,minLx,maxLx,minLy,maxLy,minRx,maxRx,minRy,maxRy,leftNoise*100,rightNoise*100);
+    }
+    private void loadStickCalibration(){
+        android.content.SharedPreferences p=getSharedPreferences("stick_calibration",MODE_PRIVATE);
+        centerLx=p.getInt("clx",128);centerLy=p.getInt("cly",128);centerRx=p.getInt("crx",128);centerRy=p.getInt("cry",128);
+        minLx=p.getInt("mlx",0);minLy=p.getInt("mly",0);minRx=p.getInt("mrx",0);minRy=p.getInt("mry",0);
+        maxLx=p.getInt("xlx",255);maxLy=p.getInt("xly",255);maxRx=p.getInt("xrx",255);maxRy=p.getInt("xry",255);
+        deadzonePercent=p.getFloat("dz",0.08f);leftNoise=p.getFloat("ln",0);rightNoise=p.getFloat("rn",0);
+    }
+    private void saveStickCalibration(){
+        getSharedPreferences("stick_calibration",MODE_PRIVATE).edit()
+            .putInt("clx",centerLx).putInt("cly",centerLy).putInt("crx",centerRx).putInt("cry",centerRy)
+            .putInt("mlx",minLx).putInt("mly",minLy).putInt("mrx",minRx).putInt("mry",minRy)
+            .putInt("xlx",maxLx).putInt("xly",maxLy).putInt("xrx",maxRx).putInt("xry",maxRy)
+            .putFloat("dz",deadzonePercent).putFloat("ln",leftNoise).putFloat("rn",rightNoise).apply();
+    }
+    private void startCenterCalibration(){
+        if(connection==null){setStatus("Connect the controller by USB before calibrating.");return;}
+        capturingCenter=true;capturingRange=false;calibrationCaptureStart=SystemClock.elapsedRealtime();calibrationCaptureSamples=0;
+        captureLx=captureLy=captureRx=captureRy=0;leftNoise=rightNoise=0;
+        if(calibrationStatus!=null)calibrationStatus.setText("CENTER CALIBRATION RUNNING\nRelease both sticks and leave them untouched for 3 seconds.");
+        setStatus("Center calibration started. Do not touch either stick for 3 seconds.");
+    }
+    private void startRangeCalibration(){
+        if(connection==null){setStatus("Connect the controller by USB before calibrating.");return;}
+        capturingRange=true;capturingCenter=false;calibrationCaptureStart=SystemClock.elapsedRealtime();calibrationCaptureSamples=0;
+        captureMinLx=captureMinLy=captureMinRx=captureMinRy=255;captureMaxLx=captureMaxLy=captureMaxRx=captureMaxRy=0;
+        if(calibrationStatus!=null)calibrationStatus.setText("RANGE CALIBRATION RUNNING\nMove both sticks slowly around their full physical range for 6 seconds.");
+        setStatus("Range calibration started. Rotate both sticks through their full range for 6 seconds.");
+    }
+    private void finishStickCapture(){
+        if(calibrationCaptureSamples<30){capturingCenter=false;capturingRange=false;setStatus("Calibration cancelled: not enough input samples were collected.");return;}
+        if(capturingCenter){
+            centerLx=(int)Math.round(captureLx/calibrationCaptureSamples);centerLy=(int)Math.round(captureLy/calibrationCaptureSamples);
+            centerRx=(int)Math.round(captureRx/calibrationCaptureSamples);centerRy=(int)Math.round(captureRy/calibrationCaptureSamples);
+            leftNoise=Math.max((float)Math.hypot((currentLx-centerLx)/127.0,(currentLy-centerLy)/127.0),0.0f);
+            rightNoise=Math.max((float)Math.hypot((currentRx-centerRx)/127.0,(currentRy-centerRy)/127.0),0.0f);
+            deadzonePercent=Math.min(0.20f,Math.max(0.03f,Math.max(leftNoise,rightNoise)*1.5f+0.01f));
+            if(deadzoneSlider!=null)deadzoneSlider.setProgress(Math.round(deadzonePercent*100));
+        }else if(capturingRange){
+            minLx=Math.min(minLx,captureMinLx);minLy=Math.min(minLy,captureMinLy);minRx=Math.min(minRx,captureMinRx);minRy=Math.min(minRy,captureMinRy);
+            maxLx=Math.max(maxLx,captureMaxLx);maxLy=Math.max(maxLy,captureMaxLy);maxRx=Math.max(maxRx,captureMaxRx);maxRy=Math.max(maxRy,captureMaxRy);
+        }
+        capturingCenter=false;capturingRange=false;saveStickCalibration();refreshStickScreen();
+        setStatus("Stick calibration captured and saved on this Android device.");
+    }
+    private void resetStickCalibration(){
+        centerLx=centerLy=centerRx=centerRy=128;minLx=minLy=minRx=minRy=0;maxLx=maxLy=maxRx=maxRy=255;
+        deadzonePercent=0.08f;leftNoise=rightNoise=0;capturingCenter=capturingRange=false;
+        if(deadzoneSlider!=null)deadzoneSlider.setProgress(8);
+        saveStickCalibration();refreshStickScreen();setStatus("Stick calibration reset to default values.");
     }
     private String sampleText(){
         if(samples==0)return "Samples collected: 0\nMove a stick to begin collecting input.";
@@ -248,11 +349,16 @@ public class MainActivity extends Activity {
             samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples);
     }
     private void refreshStickScreen(){
-        if(leftStickView!=null)leftStickView.setPosition(currentLx,currentLy);
-        if(rightStickView!=null)rightStickView.setPosition(currentRx,currentRy);
+        float[] l=calibratedStick(currentLx,currentLy,centerLx,centerLy,minLx,minLy,maxLx,maxLy);
+        float[] r=calibratedStick(currentRx,currentRy,centerRx,centerRy,minRx,minRy,maxRx,maxRy);
+        if(leftStickView!=null)leftStickView.setPosition(Math.round(128+l[0]*127),Math.round(128+l[1]*127));
+        if(rightStickView!=null)rightStickView.setPosition(Math.round(128+r[0]*127),Math.round(128+r[1]*127));
         if(stickReadout!=null)stickReadout.setText(stickValuesText());
         if(drift!=null)drift.setText(driftText());
         if(stickHint!=null)stickHint.setText(sampleText());
+        if(calibrationStatus!=null&&!capturingCenter&&!capturingRange)calibrationStatus.setText(calibrationStatusText());
+        if(deadzoneLabel!=null)deadzoneLabel.setText("SOFTWARE DEADZONE  "+Math.round(deadzonePercent*100)+"%");
+        if(effectiveReadout!=null)effectiveReadout.setText(effectiveStickText());
     }
 
     private void buildButtons(){
@@ -760,6 +866,22 @@ public class MainActivity extends Activity {
         if(mutePressed&&!previousMutePressed&&connection!=null){selectedMicMuted=!selectedMicMuted;applyControllerLightColor();}
         previousMutePressed=mutePressed;
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
+        if(capturingCenter||capturingRange){
+            calibrationCaptureSamples++;
+            if(capturingCenter){
+                captureLx+=currentLx;captureLy+=currentLy;captureRx+=currentRx;captureRy+=currentRy;
+                float ln=(float)Math.hypot((currentLx-centerLx)/127.0,(currentLy-centerLy)/127.0);
+                float rn=(float)Math.hypot((currentRx-centerRx)/127.0,(currentRy-centerRy)/127.0);
+                leftNoise=Math.max(leftNoise,ln);rightNoise=Math.max(rightNoise,rn);
+            }else{
+                captureMinLx=Math.min(captureMinLx,currentLx);captureMinLy=Math.min(captureMinLy,currentLy);
+                captureMinRx=Math.min(captureMinRx,currentRx);captureMinRy=Math.min(captureMinRy,currentRy);
+                captureMaxLx=Math.max(captureMaxLx,currentLx);captureMaxLy=Math.max(captureMaxLy,currentLy);
+                captureMaxRx=Math.max(captureMaxRx,currentRx);captureMaxRy=Math.max(captureMaxRy,currentRy);
+            }
+            long elapsed=SystemClock.elapsedRealtime()-calibrationCaptureStart;
+            if((capturingCenter&&elapsed>=3000)||(capturingRange&&elapsed>=6000))finishStickCapture();
+        }
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
         if(buttons!=null)buttons.setText(currentButtonText);
