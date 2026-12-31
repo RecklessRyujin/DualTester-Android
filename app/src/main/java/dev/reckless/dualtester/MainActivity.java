@@ -64,7 +64,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         else registerReceiver(permissionReceiver,filter);
         buildShell();
         showTab(0);
-        findController();
+        setStatus("●  DISCONNECTED\nTap Connect via USB or pair a controller over Bluetooth.");
     }
 
     private void buildShell(){
@@ -102,7 +102,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         infoCard("BUTTON INPUT","Open Buttons to see each control respond in real time.");
         infoCard("LIFETIME DATA","Open Diagnostics to request controller-stored usage statistics.");
         section("CONNECTION");
-        infoCard("USB MODE","Use a USB-C data cable. Charging-only cables will not work.");
+        infoCard("USB MODE","Use a USB-C data cable. Charging-only cables will not work. Tap Connect via USB when you are ready; the app will not request USB access automatically.");
         updateDashboard();
     }
 
@@ -148,6 +148,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         infoCard("DUALTESTER ANDROID","Native Android USB controller tester. Designed for Sony DualSense and DualSense Edge controllers.");
         infoCard("SUPPORTED CONNECTION","USB HID and Android Bluetooth gamepad input. Bluetooth pairing is completed in Android Settings; reconnect here after pairing.");
         infoCard("BLUETOOTH LIMITATIONS","Bluetooth mode reads the controller inputs exposed by Android's gamepad framework. Raw Bluetooth HID reports, lifetime feature reports, touch contacts, gyro telemetry, adaptive-trigger output, and haptics are not exposed through this generic input path.");
+        infoCard("USB AUDIO PRIVACY PROMPT","DualTester does not request RECORD_AUDIO and does not record microphone audio. Android may still display its own USB audio warning because the DualSense exposes audio hardware. The operating system controls that warning; suppressing it is not possible from the app without risking USB access. USB access is now requested only after you tap Connect via USB.");
     }
 
     private void showDrawer(){
