@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private static final int SONY=0x054C, DUALSENSE=0x0CE6, DUALSENSE_EDGE=0x0DF2;
     private static final String ACTION_USB_PERMISSION="dev.reckless.dualtester.USB_PERMISSION";
     private static final String ACTION_USB_PERMISSION_RESULT="dev.reckless.dualtester.USB_PERMISSION_RESULT";
+    private static final int REQUEST_EXPORT_REPORT=7412;
     private UsbManager usbManager;
     private PopupWindow drawer;
     private View rootView;
@@ -428,6 +429,7 @@ public class MainActivity extends Activity {
         section("SENSOR CALIBRATION DATA");
         sensorCalibrationDetails=card(content,motionCalibrationText(),0xFFFFFFFF);
         actionButton(content,"COPY DEVICE REPORT",()->copyReportToClipboard());
+        secondaryActionButton(content,"EXPORT REPORT AS JSON",()->exportReportJson());
     }
 
     private String extractUsage(String source){
@@ -459,18 +461,54 @@ public class MainActivity extends Activity {
         if(out.toString().endsWith("OPEN\n"))out.append("No button presses counted yet.");
         return out.toString().trim();
     }
-    private void copyReportToClipboard(){
+    private String buildReportJson(){
         StringBuilder json=new StringBuilder("{\n");
+        json.append("  \"app\": \"DualTester Android\",\n");
+        json.append("  \"exportedAt\": \"").append(new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.US).format(new java.util.Date())).append("\",\n");
         json.append("  \"device\": \"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\",\n");
         json.append("  \"connection\": \"USB\",\n");
         json.append("  \"stickCalibration\": {\"center\":[")
             .append(centerLx).append(',').append(centerLy).append(',').append(centerRx).append(',').append(centerRy)
-            .append("],\"deadzonePercent\":").append(Math.round(deadzonePercent*100)).append("},\n");
-        json.append("  \"latestInput\": \"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\",\n");
-        json.append("  \"diagnostics\": \"").append(jsonEscape(latestDiagnosticsText)).append("\"\n}");
+            .append("],\"minimum\":[").append(minLx).append(',').append(minLy).append(',').append(minRx).append(',').append(minRy)
+            .append("],\"maximum\":[").append(maxLx).append(',').append(maxLy).append(',').append(maxRx).append(',').append(maxRy)
+            .append("],\"rangeCaptured\":").append(rangeCalibrated)
+            .append(",\"deadzonePercent\":").append(Math.round(deadzonePercent*100))
+            .append(",\"leftRestNoise\":").append(leftNoise)
+            .append(",\"rightRestNoise\":").append(rightNoise).append("},\n");
+        json.append("  \"latestInput\": {");
+        if(latestSnapshot==null)json.append("\"available\":false");
+        else json.append("\"available\":true,\"lx\":").append(latestSnapshot.lx)
+            .append(",\"ly\":").append(latestSnapshot.ly).append(",\"rx\":").append(latestSnapshot.rx)
+            .append(",\"ry\":").append(latestSnapshot.ry).append(",\"l2\":").append(latestSnapshot.l2)
+            .append(",\"r2\":").append(latestSnapshot.r2)
+            .append(",\"pressedButtons\":\"").append(jsonEscape(latestSnapshot.pressedButtons())).append("\"");
+        json.append("},\n  \"liveButtonPresses\": {");
+        for(int i=0;i<liveButtonPresses.length;i++){if(i>0)json.append(',');json.append("\n    \"").append(jsonEscape(buttonNames[i])).append("\":").append(liveButtonPresses[i]);}
+        json.append("\n  },\n  \"controllerDiagnostics\": \"").append(jsonEscape(latestDiagnosticsText)).append("\"\n}");
+        return json.toString();
+    }
+    private void copyReportToClipboard(){
         android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",json.toString()));
+        cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",buildReportJson()));
         setStatus("Device report copied to clipboard.");
+    }
+    private void exportReportJson(){
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE,"DualTester-controller-report.json");
+        try{startActivityForResult(intent,REQUEST_EXPORT_REPORT);}
+        catch(Exception e){setStatus("Unable to open Android file picker: "+e.getMessage());}
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=REQUEST_EXPORT_REPORT||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
+            if(out==null)throw new java.io.IOException("Could not open selected file");
+            out.write(buildReportJson().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.flush();
+            setStatus("Controller report exported as JSON.");
+        }catch(Exception e){setStatus("Report export failed: "+e.getMessage());}
     }
     private String jsonEscape(String value){
         return value.replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r");
