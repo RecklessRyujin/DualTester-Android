@@ -29,7 +29,7 @@ public final class DualSenseDiagnostics {
             byte[] firmware = getFeature(connection, interfaceId, 0x20);
             if (firmware != null && firmware.length >= 30) {
                 String build = ascii(firmware, 1, 19);
-                long hardware = u32(firmware, 25);
+                long hardware = u32(firmware, 24);
                 out.append("Firmware build: ").append(build.isEmpty() ? "Available" : build).append('\n');
                 out.append(String.format(Locale.US, "Hardware code: 0x%08X\n", hardware));
             } else {
