@@ -9,6 +9,7 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
 import android.os.*;
 import android.graphics.Typeface;
@@ -35,7 +36,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private Thread reader, diagnosticsReader;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout content, nav;
-    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint;
+    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
@@ -69,27 +70,79 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     private void buildShell(){
-        LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(0xFF10151C);
-        LinearLayout header=new LinearLayout(this); header.setOrientation(1); header.setPadding(dp(20),dp(14),dp(20),dp(12));
-        TextView brand=text("DUALTESTER",24,0xFFFFFFFF,true); header.addView(brand);
-        TextView sub=text("CONTROLLER LAB  /  ANDROID",10,0xFF8FA0B1,true); header.addView(sub);
-        Button menu=new Button(this); menu.setText("☰  NAVIGATION"); menu.setTextSize(11); menu.setAllCaps(false); menu.setTextColor(0xFFFFFFFF); menu.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202B36)); LinearLayout.LayoutParams menuLp=new LinearLayout.LayoutParams(-1,dp(42)); menuLp.topMargin=dp(10); header.addView(menu,menuLp); menu.setOnClickListener(v->showDrawer());
-        status=card(header,"●  DISCONNECTED\nConnect a DualSense controller over USB.",0xFFFFC46B);
-        model=text("NO CONTROLLER",12,0xFF9AA8B7,true); model.setPadding(0,dp(8),0,0); header.addView(model);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(1);
+        root.setBackgroundColor(0xFF0B1118);
+
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(1);
+        header.setPadding(dp(18),dp(10),dp(18),dp(14));
+        header.setBackgroundColor(0xFF101821);
+
+        LinearLayout toolbar=new LinearLayout(this);
+        toolbar.setOrientation(0);
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        TextView menu=text("☰",25,0xFFFFFFFF,true);
+        menu.setGravity(Gravity.CENTER);
+        menu.setBackground(rounded(0xFF1B2833,0xFF30404D,dp(13)));
+        toolbar.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(44)));
+        menu.setOnClickListener(v->showDrawer());
+
+        LinearLayout brandBox=new LinearLayout(this);
+        brandBox.setOrientation(1);
+        brandBox.setPadding(dp(12),0,0,0);
+        TextView brand=text("DUALTESTER",18,0xFFFFFFFF,true);
+        brandBox.addView(brand);
+        TextView sub=text("CONTROLLER LAB  /  ANDROID",9,0xFF8FA0B1,true);
+        brandBox.addView(sub);
+        toolbar.addView(brandBox,new LinearLayout.LayoutParams(0,-2,1));
+        TextView version=text("BETA",9,0xFF1AAE66,true);
+        version.setPadding(dp(9),dp(6),dp(9),dp(6));
+        version.setBackground(rounded(0x1F1AAE66,0x661AAE66,dp(20)));
+        toolbar.addView(version);
+        header.addView(toolbar);
+
+        LinearLayout statePanel=new LinearLayout(this);
+        statePanel.setOrientation(1);
+        statePanel.setPadding(dp(14),dp(11),dp(14),dp(10));
+        statePanel.setBackground(rounded(0xFF17232D,0xFF2B3A47,dp(14)));
+        LinearLayout.LayoutParams stateLp=new LinearLayout.LayoutParams(-1,-2);
+        stateLp.topMargin=dp(12);
+        header.addView(statePanel,stateLp);
+        status=text("●  DISCONNECTED  /  READY",12,0xFFFFC46B,true);
+        statePanel.addView(status);
+        model=text("No controller session",11,0xFF9AA8B7,false);
+        model.setPadding(0,dp(4),0,0);
+        statePanel.addView(model);
         root.addView(header);
-        nav=new LinearLayout(this); nav.setOrientation(0); nav.setPadding(dp(6),dp(5),dp(6),dp(5)); nav.setBackgroundColor(0xFF151D26);
-        for(int i=0;i<5;i++){ final int index=i; Button b=new Button(this); b.setText(tabNames[i]); b.setTextSize(9); b.setAllCaps(false); b.setPadding(dp(2),0,dp(2),0); b.setMinHeight(dp(46)); b.setMinimumHeight(dp(46)); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202B36)); b.setTextColor(0xFF9AA8B7); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1); p.setMargins(dp(2),0,dp(2),0); nav.addView(b,p); b.setOnClickListener(v->showTab(index)); navButtons[i]=b; }
-        root.addView(nav);
-        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);
-        content=new LinearLayout(this); content.setOrientation(1); content.setPadding(dp(18),dp(16),dp(18),dp(30)); scroll.addView(content);
+
+        nav=new LinearLayout(this);
+        nav.setVisibility(View.GONE);
+        navButtons=new Button[5];
+        root.addView(nav,new LinearLayout.LayoutParams(0,0));
+
+        ScrollView scroll=new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        content=new LinearLayout(this);
+        content.setOrientation(1);
+        content.setPadding(dp(18),dp(18),dp(18),dp(34));
+        scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root); rootView=root;
+        setContentView(root);
+        rootView=root;
     }
 
     private void showTab(int index){
-        activeTab=index; content.removeAllViews();
-        for(int i=0;i<navButtons.length;i++){boolean selected=i==index; navButtons[i].setTextColor(selected?0xFFFFFFFF:0xFF9AA8B7); navButtons[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(selected?0xFF1AAE66:0xFF202B36));}
-        if(index==0) buildHome(); else if(index==1) buildSticks(); else if(index==2) buildButtons(); else if(index==3) { buildDiagnostics(); refreshDiagnostics(); } else buildSettings();
+        activeTab=Math.max(0,Math.min(4,index));
+        content.removeAllViews();
+        if(screenTitle!=null)screenTitle.setText(tabNames[activeTab]);
+        if(index==0)buildHome();
+        else if(index==1)buildSticks();
+        else if(index==2)buildButtons();
+        else if(index==3){buildDiagnostics();refreshDiagnostics();}
+        else buildSettings();
+        if(drawer!=null&&drawer.isShowing())drawer.dismiss();
     }
 
     private void buildHome(){
@@ -155,14 +208,90 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void showDrawer(){
         if(drawer!=null&&drawer.isShowing()){drawer.dismiss();return;}
-        LinearLayout panel=new LinearLayout(this); panel.setOrientation(1); panel.setPadding(dp(18),dp(24),dp(14),dp(18)); panel.setBackgroundColor(0xFF151D26);
-        TextView brand=text("DUALTESTER",22,0xFFFFFFFF,true); panel.addView(brand);
-        TextView sub=text("CONTROLLER LAB",11,0xFF1AAE66,true); sub.setPadding(0,dp(3),0,dp(22)); panel.addView(sub);
-        for(int i=0;i<tabNames.length;i++){final int tab=i;Button b=new Button(this);b.setText(tabNames[i]);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(0xFFE1E7ED);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202B36));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(7);panel.addView(b,lp);b.setOnClickListener(v->{drawer.dismiss();showTab(tab);});}
-        View spacer=new View(this);panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        actionButton(panel,"PAIR / CONNECT BLUETOOTH",()->{drawer.dismiss();openBluetoothSettings();});
-        TextView foot=text("USB + BLUETOOTH INPUT",10,0xFF8FA0B1,true);foot.setPadding(0,dp(14),0,0);panel.addView(foot);
-        drawer=new PopupWindow(panel,dp(290),-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF151D26));drawer.setOutsideTouchable(true);drawer.setElevation(dp(18));drawer.showAtLocation(rootView,Gravity.START,0,0);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setOrientation(1);
+        panel.setPadding(dp(18),dp(22),dp(18),dp(18));
+        panel.setBackgroundColor(0xFF111B24);
+
+        LinearLayout top=new LinearLayout(this);
+        top.setOrientation(1);
+        TextView brand=text("DUALTESTER",23,0xFFFFFFFF,true);
+        top.addView(brand);
+        TextView sub=text("CONTROLLER LAB",10,0xFF1AAE66,true);
+        sub.setPadding(0,dp(4),0,dp(15));
+        top.addView(sub);
+        panel.addView(top);
+
+        LinearLayout connectionBox=new LinearLayout(this);
+        connectionBox.setOrientation(1);
+        connectionBox.setPadding(dp(12),dp(10),dp(12),dp(10));
+        connectionBox.setBackground(rounded(0xFF1A2833,0xFF30404D,dp(12)));
+        drawerConnection=text(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER",11,controllerConnected()?0xFF55D99A:0xFFFFC46B,true);
+        connectionBox.addView(drawerConnection);
+        TextView connectionSub=text(controllerConnected()?(connection!=null?"USB connection":"Bluetooth connection"):"Connect over USB or Bluetooth to begin testing.",10,0xFF9AA8B7,false);
+        connectionSub.setPadding(0,dp(4),0,0);
+        connectionBox.addView(connectionSub);
+        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
+        cp.bottomMargin=dp(20);
+        panel.addView(connectionBox,cp);
+
+        TextView navLabel=text("WORKSPACE",10,0xFF718394,true);
+        navLabel.setPadding(dp(5),0,0,dp(8));
+        panel.addView(navLabel);
+        String[] labels={"Overview","Analog sticks","Button tester","Diagnostics","Settings"};
+        String[] icons={"⌂","◉","✣","▤","⚙"};
+        for(int i=0;i<labels.length;i++){
+            final int tab=i;
+            LinearLayout item=new LinearLayout(this);
+            item.setOrientation(0);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setPadding(dp(13),0,dp(10),0);
+            item.setBackground(rounded(activeTab==i?0xFF173B30:0xFF17222C,activeTab==i?0xFF1AAE66:0xFF263541,dp(11)));
+            TextView glyph=text(icons[i],19,activeTab==i?0xFF55D99A:0xFF9AA8B7,true);
+            glyph.setGravity(Gravity.CENTER);
+            item.addView(glyph,new LinearLayout.LayoutParams(dp(32),dp(48)));
+            TextView label=text(labels[i],13,activeTab==i?0xFFFFFFFF:0xFFD4DDE5,activeTab==i);
+            label.setPadding(dp(7),0,0,0);
+            item.addView(label);
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));
+            ip.bottomMargin=dp(7);
+            panel.addView(item,ip);
+            item.setOnClickListener(v->showTab(tab));
+        }
+
+        View spacer=new View(this);
+        panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        View divider=new View(this);
+        divider.setBackgroundColor(0xFF293743);
+        panel.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        TextView connectLabel=text("CONNECTION",10,0xFF718394,true);
+        connectLabel.setPadding(dp(5),dp(17),0,dp(8));
+        panel.addView(connectLabel);
+        drawerAction(panel,"＋  Connect via USB",()->{drawer.dismiss();findController();},true);
+        drawerAction(panel,"⌁  Pair Bluetooth controller",()->{drawer.dismiss();openBluetoothSettings();},false);
+        TextView foot=text("DUALSENSE  ·  DUALSENSE EDGE",9,0xFF718394,true);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0,dp(18),0,0);
+        panel.addView(foot);
+
+        int drawerWidth=Math.min(dp(318),getResources().getDisplayMetrics().widthPixels-dp(44));
+        drawer=new PopupWindow(panel,drawerWidth,-1,true);
+        drawer.setBackgroundDrawable(new ColorDrawable(0xFF111B24));
+        drawer.setOutsideTouchable(true);
+        drawer.setElevation(dp(22));
+        drawer.setAnimationStyle(android.R.style.Animation_Dialog);
+        drawer.showAtLocation(rootView,Gravity.START,0,0);
+    }
+
+    private void drawerAction(LinearLayout parent,String label,Runnable action,boolean primary){
+        TextView item=text(label,12,primary?0xFFFFFFFF:0xFFD4DDE5,true);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(13),0,dp(8),0);
+        item.setBackground(rounded(primary?0xFF147B4A:0xFF1B2833,primary?0xFF1AAE66:0xFF30404D,dp(10)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(45));
+        lp.bottomMargin=dp(7);
+        parent.addView(item,lp);
+        item.setOnClickListener(v->action.run());
     }
 
     private void openBluetoothSettings(){
@@ -259,13 +388,73 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     @Override public void onInputDeviceRemoved(int deviceId){if(deviceId==bluetoothDeviceId){bluetoothDeviceId=-1;bluetoothMode=false;scanBluetoothController();}}
     @Override protected void onResume(){super.onResume();scanBluetoothController();}
 
-    private void heading(String title,String subtitle){TextView t=text(title,22,0xFFFFFFFF,true);content.addView(t);TextView s=text(subtitle,13,0xFF9AA8B7,false);s.setPadding(0,dp(4),0,dp(14));content.addView(s);}
-    private void section(String s){TextView t=text(s,11,0xFF1AAE66,true);t.setPadding(0,dp(17),0,dp(6));content.addView(t);}
-    private void infoCard(String title,String body){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(14),dp(12),dp(14),dp(12));box.setBackgroundColor(0xFF1A232D);TextView a=text(title,11,0xFF1AAE66,true);box.addView(a);TextView b=text(body,14,0xFFE1E7ED,false);b.setPadding(0,dp(5),0,0);box.addView(b);addCard(box);}
-    private TextView card(LinearLayout parent,String value,int color){TextView t=text(value,14,color,false);t.setPadding(dp(15),dp(14),dp(15),dp(14));t.setBackgroundColor(0xFF1A232D);addCardTo(parent,t);return t;}
+    private void heading(String title,String subtitle){
+        screenTitle=text(title,10,0xFF1AAE66,true);
+        screenTitle.setLetterSpacing(0.12f);
+        content.addView(screenTitle);
+        TextView t=text(title,26,0xFFF3F6F8,true);
+        t.setPadding(0,dp(5),0,0);
+        content.addView(t);
+        TextView sub=text(subtitle,13,0xFF91A2B2,false);
+        sub.setPadding(0,dp(5),0,dp(18));
+        content.addView(sub);
+    }
+    private void section(String s){
+        TextView t=text(s,10,0xFF55D99A,true);
+        t.setLetterSpacing(0.12f);
+        t.setPadding(0,dp(17),0,dp(8));
+        content.addView(t);
+    }
+    private void infoCard(String title,String body){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(1);
+        box.setPadding(dp(15),dp(13),dp(15),dp(13));
+        box.setBackground(rounded(0xFF17222C,0xFF273642,dp(13)));
+        TextView a=text(title,10,0xFF55D99A,true);
+        a.setLetterSpacing(0.08f);
+        box.addView(a);
+        TextView b=text(body,13,0xFFD4DDE5,false);
+        b.setLineSpacing(dp(2),1f);
+        b.setPadding(0,dp(6),0,0);
+        box.addView(b);
+        addCard(box);
+    }
+    private TextView card(LinearLayout parent,String value,int color){
+        TextView t=text(value,14,color,false);
+        t.setLineSpacing(dp(3),1f);
+        t.setPadding(dp(15),dp(14),dp(15),dp(14));
+        t.setBackground(rounded(0xFF17222C,0xFF273642,dp(13)));
+        addCardTo(parent,t);
+        return t;
+    }
     private void addCard(View v){addCardTo(content,v);}
     private void addCardTo(LinearLayout p,View v){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(9);p.addView(v,lp);}
-    private void actionButton(LinearLayout p,String label,Runnable action){Button b=new Button(this);b.setText(label);b.setTextSize(12);b.setTextColor(0xFFFFFFFF);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF1AAE66));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(8);p.addView(b,lp);b.setOnClickListener(v->action.run());}
+    private void actionButton(LinearLayout p,String label,Runnable action){
+        TextView b=text(label,12,0xFFFFFFFF,true);
+        b.setGravity(Gravity.CENTER);
+        b.setLetterSpacing(0.04f);
+        b.setBackground(rounded(0xFF168B53,0xFF25B96F,dp(11)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(49));
+        lp.bottomMargin=dp(9);
+        p.addView(b,lp);
+        b.setOnClickListener(v->action.run());
+    }
+    private void secondaryActionButton(LinearLayout p,String label,Runnable action){
+        TextView b=text(label,12,0xFFDCE5EC,true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(rounded(0xFF1B2833,0xFF344653,dp(11)));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(47));
+        lp.bottomMargin=dp(9);
+        p.addView(b,lp);
+        b.setOnClickListener(v->action.run());
+    }
+    private GradientDrawable rounded(int fill,int stroke,int radius){
+        GradientDrawable d=new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radius);
+        if(stroke!=0)d.setStroke(dp(1),stroke);
+        return d;
+    }
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private boolean bluetoothConnected(){return bluetoothMode&&bluetoothDeviceId>=0&&inputManager!=null&&inputManager.getInputDevice(bluetoothDeviceId)!=null;}
@@ -332,7 +521,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         updateDashboard();
     }
     private int u(byte[] b,int i){return b[i]&255;}
-    private void setStatus(String s){if(status!=null)status.setText(s);}
+    private void setStatus(String s){
+        if(status!=null){
+            status.setText(s);
+            status.setTextColor(s.toUpperCase(Locale.US).contains("CONNECTED")&&!s.toUpperCase(Locale.US).contains("DISCONNECTED")?0xFF55D99A:s.toUpperCase(Locale.US).contains("FAILED")||s.toUpperCase(Locale.US).contains("DENIED")?0xFFFF7777:0xFFFFC46B);
+        }
+        if(drawerConnection!=null){drawerConnection.setText(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER");drawerConnection.setTextColor(controllerConnected()?0xFF55D99A:0xFFFFC46B);}
+    }
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         bluetoothMode=false;bluetoothDeviceId=-1;bluetoothSearchRequested=false;
