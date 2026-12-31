@@ -968,8 +968,38 @@ public class MainActivity extends Activity {
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private boolean controllerConnected(){return connection!=null;}
     private void updateDashboard(){
-        if(dashboardSummary==null)return;
-        if(connection!=null)dashboardSummary.setText("●  CONNECTED VIA USB\n"+model.getText()+"\nInput samples: "+samples);
+        boolean connected=connection!=null;
+        if(dashboardSummary!=null)dashboardSummary.setText(connected
+            ?"●  CONNECTED VIA USB\\n"+model.getText()+"\\nInput samples: "+samples
+            :"●  DISCONNECTED\\nConnect a DualSense over USB.");
+        if(homeControllerView!=null){
+            homeControllerView.setButtons(latestSnapshot==null
+                ?new boolean[DualSenseUsbProtocol.BUTTON_NAMES.length]:latestSnapshot.buttons);
+        }
+        if(overviewSummary!=null){
+            if(!connected){
+                overviewSummary.setText("NO ACTIVE CONTROLLER SESSION\\nConnect your DualSense with a USB-C data cable. This overview will update with live input and controller data.");
+            }else{
+                String battery=latestSnapshot==null?"Unknown":latestSnapshot.batteryText();
+                String use=extractLine(latestDiagnosticsText,"Active use:");
+                String wear=extractLine(latestDiagnosticsText,"Highest estimated");
+                StringBuilder summary=new StringBuilder();
+                summary.append("CONNECTED VIA USB\\n").append(model==null?"DualSense":model.getText()).append("\\n\\n");
+                summary.append("STICKS  L ").append(currentLx).append(" / ").append(currentLy)
+                    .append("   ·   R ").append(currentRx).append(" / ").append(currentRy).append("\\n");
+                summary.append("TRIGGERS  L2 ").append(currentL2).append(" / 255   ·   R2 ").append(currentR2).append(" / 255\\n");
+                summary.append("BATTERY  ").append(battery).append("\\n");
+                summary.append("INPUT SAMPLES  ").append(samples).append("\\n");
+                summary.append("LIFETIME USE  ").append(use==null?"Not reported yet":use).append("\\n");
+                summary.append("STICK WEAR  ").append(wear==null?"Not reported by firmware":wear);
+                overviewSummary.setText(summary.toString());
+            }
+        }
+    }
+    private String extractLine(String source,String prefix){
+        if(source==null)return null;
+        for(String line:source.split("\\n"))if(line.startsWith(prefix))return line.substring(prefix.length()).trim();
+        return null;
     }
 
     private UsbDevice findConnectedDualSense(){
@@ -1034,43 +1064,39 @@ public class MainActivity extends Activity {
             if(attempt<8){
                 setStatus("USB access granted. Retrying controller interface…");
                 final int next=attempt+1;
-                ui.postDelayed(()->openDeviceAfterPermission(targetDevice,next),300);
-            }
+                ui.postDelayed(()->o    private void refreshDiagnostics(){
+        final UsbDeviceConnection active=connection;
+        final int intf=diagnosticsInterfaceId;
+        final boolean edge=diagnosticsEdge;
+        if(active==null||intf<0){
+            if(diagnostics!=null)diagnostics.setText("NO CONTROLLER CONNECTED\\nConnect a DualSense using USB and approve Android USB permission.");
+            if(raw!=null)raw.setText("USB HID INPUT REPORT\\nNo report received yet.");
+            return;
         }
+        if(diagnostics!=null)diagnostics.setText("USB CONNECTED\\nRequesting controller-reported firmware and lifetime data…");
+        Thread old=diagnosticsReader;
+        if(old!=null&&old.isAlive())old.interrupt();
+        diagnosticsReader=new Thread(()->{
+            String result=DualSenseDiagnostics.read(active,intf,edge);
+            byte[] calibrationBytes=DualSenseUsbProtocol.getFeature(active,intf,0x05,64);
+            DualSenseUsbProtocol.Calibration calibration=DualSenseUsbProtocol.parseCalibration(calibrationBytes);
+            ui.post(()->{
+                if(connection==active){
+                    latestDiagnosticsText=result;
+                    motionCalibration=calibration;
+                    if(diagnostics!=null)diagnostics.setText("USB CONNECTED\\n"+result+"\\n\\nMotion calibration: "+(calibration!=null&&calibration.valid?"valid":"not available / invalid")+".");
+                    if(usageDetails!=null)usageDetails.setText(extractUsage(result));
+                    if(deviceDetails!=null)deviceDetails.setText(extractDevice(result));
+                    if(usageHeatmap!=null)buildUsageHeatmap(result);
+                    if(sensorCalibrationDetails!=null)sensorCalibrationDetails.setText(motionCalibrationText());
+                    updateDashboard();
+                }
+            });
+        },"DualSense-Diagnostics");
+        diagnosticsReader.start();
     }
 
-    private boolean openDevice(UsbDevice d,UsbDeviceConnection c){
-        closeController();
-        UsbInterface chosen=null;
-        UsbEndpoint in=null, out=null;
-        for(int i=0;i<d.getInterfaceCount();i++){
-            UsbInterface it=d.getInterface(i);
-            if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;
-            for(int e=0;e<it.getEndpointCount();e++){
-                UsbEndpoint ep=it.getEndpoint(e);
-                if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
-                    chosen=it;in=ep;
-                }else if(ep.getDirection()==UsbConstants.USB_DIR_OUT&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
-                    out=ep;
-                }
-            }
-            if(chosen!=null&&in!=null)break;
-        }
-        if(chosen==null||in==null){
-            c.close();
-            setStatus("●  UNSUPPORTED USB INTERFACE\nNo HID interrupt input endpoint found.");
-            return false;
-        }
-        if(!c.claimInterface(chosen,true)){
-            c.close();
-            setStatus("USB interface is not ready yet. Retrying…");
-            return false;
-        }
-        connection=c;
-        linkMonitor.reset(SystemClock.elapsedRealtime());
-        java.util.Arrays.fill(previousButtons,false);
-        connectedUsbDevice=d;
-        claimedInterface=chosen;
+      claimedInterface=chosen;
         inputEndpoint=in;
         outputEndpoint=out;
         diagnosticsInterfaceId=chosen.getId();
