@@ -24,7 +24,7 @@ public final class DualSenseDiagnostics {
 
     public static String read(UsbDeviceConnection connection, int interfaceId, boolean edge) {
         StringBuilder out = new StringBuilder();
-        out.append("DUALSENSE USB DEVICE REPORT\\n");
+        out.append("DUALSENSE USB DEVICE REPORT\n");
         try {
             byte[] firmware = getFeature(connection, interfaceId, 0x20);
             boolean complete = false;
@@ -36,15 +36,15 @@ public final class DualSenseDiagnostics {
                 long hardware = u32(firmware,24);
                 long main = u32(firmware,28);
                 update = u16(firmware,44);
-                out.append("Firmware build: ").append(build.isEmpty() ? "Available" : build).append('\\n');
-                out.append(String.format(Locale.US,"Firmware type / series: %d / %d\\n",type,series));
-                out.append(String.format(Locale.US,"Hardware code: 0x%08X\\n",hardware));
-                out.append(String.format(Locale.US,"Main firmware: %d  ·  Update: %d\\n",main,update));
-                out.append(String.format(Locale.US,"Bootloader: %d  ·  DSP: %d  ·  Spider: %d\\n",
+                out.append("Firmware build: ").append(build.isEmpty() ? "Available" : build).append('\n');
+                out.append(String.format(Locale.US,"Firmware type / series: %d / %d\n",type,series));
+                out.append(String.format(Locale.US,"Hardware code: 0x%08X\n",hardware));
+                out.append(String.format(Locale.US,"Main firmware: %d  ·  Update: %d\n",main,update));
+                out.append(String.format(Locale.US,"Bootloader: %d  ·  DSP: %d  ·  Spider: %d\n",
                         u32(firmware,48),u32(firmware,52),u32(firmware,56)));
                 complete = update > (edge ? 374 : 1106);
             } else {
-                out.append("Firmware details: Not available\\n");
+                out.append("Firmware details: Not available\n");
             }
 
             byte[] calibration = getFeature(connection, interfaceId, 0x05);
@@ -60,78 +60,78 @@ public final class DualSenseDiagnostics {
                     accel[i]=diff==0?0:2.0/diff;
                     valid &= gyro[i]>0&&gyro[i]<1&&accel[i]>0&&accel[i]<0.01;
                 }
-                out.append("Factory motion calibration: ").append(valid?"Valid":"Received, outside expected range").append('\\n');
-                out.append(String.format(Locale.US,"Gyroscope scale: %.6f / %.6f / %.6f\\n",gyro[0],gyro[1],gyro[2]));
-            } else out.append("Factory motion calibration: Not available\\n");
+                out.append("Factory motion calibration: ").append(valid?"Valid":"Received, outside expected range").append('\n');
+                out.append(String.format(Locale.US,"Gyroscope scale: %.6f / %.6f / %.6f\n",gyro[0],gyro[1],gyro[2]));
+            } else out.append("Factory motion calibration: Not available\n");
 
             byte[] usage = command(connection, interfaceId, 0x70, 0x01, edge ? 6 : 4);
             if (usage == null || usage.length < 56) {
-                out.append("\\nLIFETIME USAGE\\nController did not return a usage report.\\n");
+                out.append("\nLIFETIME USAGE\nController did not return a usage report.\n");
                 out.append("Feature-report support can vary by controller firmware and USB host behavior.");
                 return out.toString();
             }
             int base=1;
             long activeSeconds=time24(usage,base+21);
-            out.append("\\nLIFETIME USAGE\\n");
-            out.append("Active use: ").append(formatDuration(activeSeconds)).append('\\n');
+            out.append("\nLIFETIME USAGE\n");
+            out.append("Active use: ").append(formatDuration(activeSeconds)).append('\n');
             if(!complete){
-                out.append("This firmware reports active hours only; detailed counters are not available.\\n");
+                out.append("This firmware reports active hours only; detailed counters are not available.\n");
             } else {
                 long records=u32(usage,base+17);
                 if(records==0xFFFFFFFFL)records=0;else if(edge)records=Math.max(0,records-0xEDF00000L);
-                out.append("Saved usage records: ").append(records).append('\\n');
-                out.append("Charging time: ").append(formatDuration(time24(usage,base+25))).append('\\n');
-                out.append("Haptic motor time: ").append(formatDuration(time24(usage,base+29))).append('\\n');
-                out.append("Left trigger active time: ").append(formatDuration(readCount(usage,base+33))).append('\\n');
-                out.append("Right trigger active time: ").append(formatDuration(readCount(usage,base+37))).append('\\n');
-                out.append("Charge cycles: ").append(u16or8(usage,base+41)).append('\\n');
-                out.append("Power connections: ").append(u16(usage,base+55)).append('\\n');
-                out.append("Full charges: ").append(u16(usage,base+60)).append('\\n');
-                out.append("Headset connections: ").append(u16(usage,base+62)).append('\\n');
-                out.append("Headphone connections: ").append(u16(usage,base+64)).append('\\n');
-                out.append("USB connections: ").append(u16(usage,base+66)).append('\\n');
-                out.append("Bluetooth connections recorded by controller: ").append(u16(usage,base+68)).append('\\n');
-                out.append("Bluetooth timeouts recorded by controller: ").append(u16(usage,base+70)).append('\\n');
-                out.append("Power-on errors: ").append(u16(usage,base+72)).append('\\n');
+                out.append("Saved usage records: ").append(records).append('\n');
+                out.append("Charging time: ").append(formatDuration(time24(usage,base+25))).append('\n');
+                out.append("Haptic motor time: ").append(formatDuration(time24(usage,base+29))).append('\n');
+                out.append("Left trigger active time: ").append(formatDuration(readCount(usage,base+33))).append('\n');
+                out.append("Right trigger active time: ").append(formatDuration(readCount(usage,base+37))).append('\n');
+                out.append("Charge cycles: ").append(u16or8(usage,base+41)).append('\n');
+                out.append("Power connections: ").append(u16(usage,base+55)).append('\n');
+                out.append("Full charges: ").append(u16(usage,base+60)).append('\n');
+                out.append("Headset connections: ").append(u16(usage,base+62)).append('\n');
+                out.append("Headphone connections: ").append(u16(usage,base+64)).append('\n');
+                out.append("USB connections: ").append(u16(usage,base+66)).append('\n');
+                out.append("Bluetooth connections recorded by controller: ").append(u16(usage,base+68)).append('\n');
+                out.append("Bluetooth timeouts recorded by controller: ").append(u16(usage,base+70)).append('\n');
+                out.append("Power-on errors: ").append(u16(usage,base+72)).append('\n');
                 out.append("Power source counts: PC ").append(u16(usage,base+43))
                         .append("  ·  Fast PC ").append(u16or8(usage,base+45))
                         .append("  ·  Charger ").append(u16(usage,base+47))
                         .append("  ·  1.5A ").append(u16(usage,base+49))
                         .append("  ·  3.0A ").append(u16(usage,base+51))
-                        .append("  ·  Other ").append(u16(usage,base+53)).append('\\n');
+                        .append("  ·  Other ").append(u16(usage,base+53)).append('\n');
                 out.append("Charge errors: voltage ").append(u8(usage,base+57))
                         .append("  ·  temperature ").append(u8(usage,base+58))
-                        .append("  ·  circuit ").append(u8(usage,base+59)).append('\\n');
+                        .append("  ·  circuit ").append(u8(usage,base+59)).append('\n');
 
-                out.append("\\nCONTROLLER BUTTON COUNTERS\\n");
+                out.append("\nCONTROLLER BUTTON COUNTERS\n");
                 if(edge){
                     String[] names={"D-pad up","D-pad down","D-pad left","D-pad right","Triangle","Cross","Square","Circle","L1","R1","Touchpad touches","Touchpad clicks","Options","Create","PS"};
                     int[] offsets={86,90,94,98,102,106,110,114,118,134,150,154,158,162,166};
                     for(int i=0;i<names.length;i++)appendCounter(out,usage,base,names[i],offsets[i]);
-                    out.append("L2 trigger strokes: ").append(stroke(usage,base+122)+stroke(usage,base+126)+stroke(usage,base+130)).append('\\n');
-                    out.append("R2 trigger strokes: ").append(stroke(usage,base+138)+stroke(usage,base+142)+stroke(usage,base+146)).append('\\n');
-                    out.append("Mute presses: ").append(countHigh(usage,base+170)).append('\\n');
-                    out.append("Rear left presses: ").append(countHigh(usage,base+174)).append('\\n');
-                    out.append("Rear right presses: ").append(countHigh(usage,base+178)).append('\\n');
+                    out.append("L2 trigger strokes: ").append(stroke(usage,base+122)+stroke(usage,base+126)+stroke(usage,base+130)).append('\n');
+                    out.append("R2 trigger strokes: ").append(stroke(usage,base+138)+stroke(usage,base+142)+stroke(usage,base+146)).append('\n');
+                    out.append("Mute presses: ").append(countHigh(usage,base+170)).append('\n');
+                    out.append("Rear left presses: ").append(countHigh(usage,base+174)).append('\n');
+                    out.append("Rear right presses: ").append(countHigh(usage,base+178)).append('\n');
                 }else{
                     String[] names={"D-pad up","D-pad down","D-pad left","D-pad right","Triangle","Cross","Square","Circle","L1","L2","L3","R1","R2","R3","Touchpad touches","Touchpad clicks","Options","Create","PS","Mute"};
                     for(int i=0;i<names.length;i++)appendCounter(out,usage,base,names[i],110+i*4);
                 }
 
-                out.append("\\nSTICK USAGE / WEAR ESTIMATE\\n");
+                out.append("\nSTICK USAGE / WEAR ESTIMATE\n");
                 if(!edge && usage.length>=110){
                     long lx=u32(usage,base+86),ly=u32(usage,base+92),rx=u32(usage,base+98),ry=u32(usage,base+104);
-                    long lc=readCount(usage,base+118),rc=readCount(usage,base+122);
-                    out.append("Left stick X / Y cycles: ").append(lx).append(" / ").append(ly).append('\\n');
-                    out.append("Right stick X / Y cycles: ").append(rx).append(" / ").append(ry).append('\\n');
-                    out.append("Stick click counts L3 / R3: ").append(lc).append(" / ").append(rc).append('\\n');
+                    long lc=readCount(usage,base+150),rc=readCount(usage,base+162);
+                    out.append("Left stick X / Y cycles: ").append(lx).append(" / ").append(ly).append('\n');
+                    out.append("Right stick X / Y cycles: ").append(rx).append(" / ").append(ry).append('\n');
+                    out.append("Stick click counts L3 / R3: ").append(lc).append(" / ").append(rc).append('\n');
                     double wear=Math.max(Math.max(lx/2000000.0,ly/2000000.0),Math.max(Math.max(rx/2000000.0,ry/2000000.0),Math.max(lc/500000.0,rc/500000.0)));
-                    out.append(String.format(Locale.US,"Highest estimated rated-cycle usage: %.2f%%\\n",wear*100.0));
+                    out.append(String.format(Locale.US,"Highest estimated rated-cycle usage: %.2f%%\n",wear*100.0));
                 }else if(edge&&usage.length>=256){
                     long lx=u32(usage,base+199),ly=u32(usage,base+205),rx=u32(usage,base+236),ry=u32(usage,base+242);
-                    out.append("Left stick X / Y cycles: ").append(lx).append(" / ").append(ly).append('\\n');
-                    out.append("Right stick X / Y cycles: ").append(rx).append(" / ").append(ry).append('\\n');
-                }else out.append("Stick wear counters unavailable in this usage response.\\n");
+                    out.append("Left stick X / Y cycles: ").append(lx).append(" / ").append(ly).append('\n');
+                    out.append("Right stick X / Y cycles: ").append(rx).append(" / ").append(ry).append('\n');
+                }else out.append("Stick wear counters unavailable in this usage response.\n");
             }
 
             byte[] sensor=command(connection,interfaceId,4,3,1);
@@ -140,21 +140,21 @@ public final class DualSenseDiagnostics {
                 int raw=(sensor[2]&255)|((sensor[3]&255)<<8);
                 if(mv>=2500&&mv<=4500){
                     double celsius=raw>0&&raw<4096?1.0/(1.0/298.15+Math.log(raw/(4096.0-raw))/3950.0)-273.15:Double.NaN;
-                    out.append("\\nBATTERY SENSOR\\nVoltage: ").append(String.format(Locale.US,"%.3f V",mv/1000.0)).append('\\n');
-                    if(!Double.isNaN(celsius))out.append("Battery temperature estimate: ").append(String.format(Locale.US,"%.1f °C",celsius)).append('\\n');
+                    out.append("\nBATTERY SENSOR\nVoltage: ").append(String.format(Locale.US,"%.3f V",mv/1000.0)).append('\n');
+                    if(!Double.isNaN(celsius))out.append("Battery temperature estimate: ").append(String.format(Locale.US,"%.1f °C",celsius)).append('\n');
                 }
             }
 
             byte[] uid=command(connection,interfaceId,1,9,1);
             if(uid!=null&&uid.length>=9&&uid[0]==0){
-                out.append("\\nDEVICE IDENTIFIER\\nUID: 0x");
+                out.append("\nDEVICE IDENTIFIER\nUID: 0x");
                 for(int i=8;i>=1;i--)out.append(String.format(Locale.US,"%02X",uid[i]&255));
-                out.append('\\n');
+                out.append('\n');
             }
-            out.append("\\nThese values are read from controller memory. They are not app session counters or a definitive health diagnosis.");
+            out.append("\nThese values are read from controller memory. They are not app session counters or a definitive health diagnosis.");
             return out.toString();
         } catch (Exception e) {
-            return "DUALSENSE USB DIAGNOSTICS\\nRequest failed: "
+            return "DUALSENSE USB DIAGNOSTICS\nRequest failed: "
                     + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
     }
