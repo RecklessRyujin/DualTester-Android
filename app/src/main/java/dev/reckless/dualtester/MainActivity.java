@@ -43,6 +43,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean diagnosticsEdge=false, showRaw=true;
     private int samples=0;
     private double sumLx=0,sumLy=0,sumRx=0,sumRy=0;
+    private int currentLx=128,currentLy=128,currentRx=128,currentRy=128,currentL2=0,currentR2=0;
+    private String currentButtonText="No buttons pressed";
+    private final boolean[] bluetoothKeyButtons=new boolean[19];
+    private final boolean[] bluetoothMotionButtons=new boolean[19];
     private final String[] tabNames={"HOME","STICKS","BUTTONS","DIAGNOSTICS","SETTINGS"};
     private final String[] buttonNames={"D-pad Up","D-pad Right","D-pad Down","D-pad Left","Square","Cross","Circle","Triangle","L1","R1","L2","R2","Create","Options","L3","R3","PS","Touchpad","Mute"};
     private final BroadcastReceiver permissionReceiver=new BroadcastReceiver(){
@@ -193,7 +197,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void buildSticks(){
         heading("ANALOG STICKS","Live input and resting-position inspection");
-        sticks=card(content,"LEFT STICK\nX  128       Y  128\n\nRIGHT STICK\nX  128       Y  128",0xFFFFFFFF);
+        sticks=card(content,String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy),0xFFFFFFFF);
         section("CENTERING / DRIFT CHECK");
         drift=card(content,"Move both sticks through their range, then release them. Resting offsets will be shown here.",0xFFB9C5D1);
         section("SAMPLE STATISTICS");
@@ -204,9 +208,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void buildButtons(){
         heading("BUTTON TESTER","Live button and trigger activity");
-        buttons=card(content,"No buttons pressed",0xFFFFFFFF);
+        buttons=card(content,currentButtonText,0xFFFFFFFF);
         section("ANALOG TRIGGERS");
-        triggers=card(content,"L2   0 / 255\nR2   0 / 255",0xFFFFFFFF);
+        triggers=card(content,String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST INSTRUCTIONS");
         infoCard("BUTTONS","Press each button and verify its name appears in the live input panel. Test D-pad directions individually.");
         infoCard("TRIGGERS","Squeeze L2 and R2 slowly. Values should move smoothly from 0 to 255.");
@@ -361,33 +365,65 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((v+1f)*127.5f)));}
-    private int triggerByte(float v){return Math.max(0,Math.min(255,Math.round(v*255f)));}
+    private int triggerByte(float v){
+        if(v<0f)v=(v+1f)*0.5f;
+        return Math.max(0,Math.min(255,Math.round(v*255f)));
+    }
     private void updateBluetoothMotion(MotionEvent e){
-        int x=axisByte(e.getAxisValue(MotionEvent.AXIS_X));
-        int y=axisByte(e.getAxisValue(MotionEvent.AXIS_Y));
-        float rx=e.getAxisValue(MotionEvent.AXIS_Z), ry=e.getAxisValue(MotionEvent.AXIS_RZ);
-        if(Math.abs(rx)<0.001f)rx=e.getAxisValue(MotionEvent.AXIS_RX);
-        if(Math.abs(ry)<0.001f)ry=e.getAxisValue(MotionEvent.AXIS_RY);
-        int rightX=axisByte(rx),rightY=axisByte(ry);
+        currentLx=axisByte(e.getAxisValue(MotionEvent.AXIS_X));
+        currentLy=axisByte(e.getAxisValue(MotionEvent.AXIS_Y));
+        float rx=e.getAxisValue(MotionEvent.AXIS_Z),ry=e.getAxisValue(MotionEvent.AXIS_RZ);
+        float alternateRx=e.getAxisValue(MotionEvent.AXIS_RX),alternateRy=e.getAxisValue(MotionEvent.AXIS_RY);
+        if(Math.abs(rx)<0.001f&&Math.abs(alternateRx)>0.001f)rx=alternateRx;
+        if(Math.abs(ry)<0.001f&&Math.abs(alternateRy)>0.001f)ry=alternateRy;
+        currentRx=axisByte(rx);currentRy=axisByte(ry);
+
         float lt=e.getAxisValue(MotionEvent.AXIS_LTRIGGER),rt=e.getAxisValue(MotionEvent.AXIS_RTRIGGER);
-        if(lt<=0)lt=e.getAxisValue(MotionEvent.AXIS_BRAKE);
-        if(rt<=0)rt=e.getAxisValue(MotionEvent.AXIS_GAS);
-        int l2=triggerByte(lt),r2=triggerByte(rt);
-        samples++;sumLx+=x;sumLy+=y;sumRx+=rightX;sumRy+=rightY;
-        if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",x,y,rightX,rightY));
-        if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
-        if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nBluetooth axes reported by Android.",(x-128)/127.0,(y-128)/127.0,(rightX-128)/127.0,(rightY-128)/127.0));
+        if(lt<=0f)lt=e.getAxisValue(MotionEvent.AXIS_BRAKE);
+        if(rt<=0f)rt=e.getAxisValue(MotionEvent.AXIS_GAS);
+        currentL2=triggerByte(lt);currentR2=triggerByte(rt);
+
+        samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
+        if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy));
+        if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
+        if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nBluetooth axes reported by Android.",(currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0));
         if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
-        int hatX=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)),hatY=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
-        StringBuilder p=new StringBuilder();
-        if(hatY<0)p.append("D-pad Up  ·  ");if(hatX>0)p.append("D-pad Right  ·  ");if(hatY>0)p.append("D-pad Down  ·  ");if(hatX<0)p.append("D-pad Left  ·  ");
+
+        int hatX=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X));
+        int hatY=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
         int state=e.getButtonState();
-        if((state&MotionEvent.BUTTON_PRIMARY)!=0)p.append("Cross  ·  ");
-        if((state&MotionEvent.BUTTON_SECONDARY)!=0)p.append("Circle  ·  ");
-        if((state&MotionEvent.BUTTON_TERTIARY)!=0)p.append("Square  ·  ");
-        if((state&MotionEvent.BUTTON_BACK)!=0)p.append("Options  ·  ");
-        if(buttons!=null)buttons.setText(p.length()==0?"Move sticks or press controller buttons.\nAndroid will report supported gamepad controls here.":p.substring(0,p.length()-4));
+        bluetoothMotionButtons[0]=hatY<0;bluetoothMotionButtons[1]=hatX>0;
+        bluetoothMotionButtons[2]=hatY>0;bluetoothMotionButtons[3]=hatX<0;
+        bluetoothMotionButtons[4]=(state&0x1000)!=0; // Android gamepad X / Square
+        bluetoothMotionButtons[5]=(state&0x0100)!=0; // Android gamepad A / Cross
+        bluetoothMotionButtons[6]=(state&0x0200)!=0; // Android gamepad B / Circle
+        bluetoothMotionButtons[7]=(state&0x2000)!=0; // Android gamepad Y / Triangle
+        bluetoothMotionButtons[8]=(state&0x0008)!=0;
+        bluetoothMotionButtons[9]=(state&0x0010)!=0;
+        bluetoothMotionButtons[10]=(state&0x0020)!=0;
+        bluetoothMotionButtons[11]=(state&0x0040)!=0;
+        bluetoothMotionButtons[12]=(state&0x200000)!=0;
+        bluetoothMotionButtons[13]=(state&0x100000)!=0;
+        bluetoothMotionButtons[14]=(state&0x40000)!=0;
+        bluetoothMotionButtons[15]=(state&0x80000)!=0;
+        bluetoothMotionButtons[16]=(state&0x400000)!=0;
+        bluetoothMotionButtons[17]=(state&0x0400)!=0;
+        renderBluetoothButtons();
         updateDashboard();
+    }
+
+    private void renderBluetoothButtons(){
+        StringBuilder pressed=new StringBuilder();
+        for(int i=0;i<buttonNames.length;i++){
+            if(bluetoothKeyButtons[i]||bluetoothMotionButtons[i]){
+                if(pressed.length()>0)pressed.append("  ·  ");
+                pressed.append(buttonNames[i]);
+            }
+        }
+        currentButtonText=pressed.length()==0
+                ?"No buttons pressed"
+                :"PRESSED: "+pressed.toString();
+        if(buttons!=null)buttons.setText(currentButtonText);
     }
 
     private int buttonIndex(int key){
@@ -402,7 +438,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean handleBluetoothKey(KeyEvent e,boolean down){
         if(!bluetoothMode||e.getDeviceId()!=bluetoothDeviceId)return false;
         int index=buttonIndex(e.getKeyCode());if(index<0)return false;
-        if(buttons!=null)buttons.setText((down?"PRESSED: ":"RELEASED: ")+buttonNames[index]);
+        bluetoothKeyButtons[index]=down;
+        renderBluetoothButtons();
         return true;
     }
     @Override public boolean onGenericMotionEvent(MotionEvent event){
@@ -417,7 +454,15 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     @Override public boolean onKeyUp(int keyCode,KeyEvent event){return handleBluetoothKey(event,false)||super.onKeyUp(keyCode,event);}
     @Override public void onInputDeviceAdded(int deviceId){scanBluetoothController();}
     @Override public void onInputDeviceChanged(int deviceId){scanBluetoothController();}
-    @Override public void onInputDeviceRemoved(int deviceId){if(deviceId==bluetoothDeviceId){bluetoothDeviceId=-1;bluetoothMode=false;scanBluetoothController();}}
+    @Override public void onInputDeviceRemoved(int deviceId){
+        if(deviceId==bluetoothDeviceId){
+            bluetoothDeviceId=-1;bluetoothMode=false;
+            java.util.Arrays.fill(bluetoothKeyButtons,false);
+            java.util.Arrays.fill(bluetoothMotionButtons,false);
+            currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
+            scanBluetoothController();renderBluetoothButtons();refreshDiagnostics();updateDashboard();
+        }
+    }
     @Override protected void onResume(){
         super.onResume();
         if(bluetoothSearchRequested){
@@ -650,10 +695,12 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         n[4]=(a&16)!=0;n[5]=(a&32)!=0;n[6]=(a&64)!=0;n[7]=(a&128)!=0;
         n[8]=(bb&1)!=0;n[9]=(bb&2)!=0;n[10]=(bb&4)!=0;n[11]=(bb&8)!=0;n[12]=(bb&16)!=0;n[13]=(bb&32)!=0;n[14]=(bb&64)!=0;n[15]=(bb&128)!=0;n[16]=(cc&1)!=0;n[17]=(cc&2)!=0;n[18]=(cc&4)!=0;
         StringBuilder pressed=new StringBuilder();for(int i=0;i<n.length;i++)if(n[i]){if(pressed.length()>0)pressed.append("  ·  ");pressed.append(buttonNames[i]);}
+        currentLx=lx;currentLy=ly;currentRx=rx;currentRy=ry;currentL2=l2;currentR2=r2;
+        currentButtonText=pressed.length()==0?"No buttons pressed":pressed.toString();
         samples++;sumLx+=lx;sumLy+=ly;sumRx+=rx;sumRy+=ry;
         if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",lx,ly,rx,ry));
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
-        if(buttons!=null)buttons.setText(pressed.length()==0?"No buttons pressed":pressed.toString());
+        if(buttons!=null)buttons.setText(currentButtonText);
         if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nRelease the sticks to inspect their resting position.",(lx-128)/127.0,(ly-128)/127.0,(rx-128)/127.0,(ry-128)/127.0));
         if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
         if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("Report length: "+b.length+" bytes\n"+hex.toString().trim());}
@@ -661,6 +708,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
     private int u(byte[] b,int i){return b[i]&255;}
     private void setStatus(String s){
+        if(s!=null)s=s.replace("\\n","  ·  ");
         if(status!=null){
             status.setText(s);
             status.setTextColor(s.toUpperCase(Locale.US).contains("CONNECTED")&&!s.toUpperCase(Locale.US).contains("DISCONNECTED")?0xFF55D99A:s.toUpperCase(Locale.US).contains("FAILED")||s.toUpperCase(Locale.US).contains("DENIED")?0xFFFF7777:0xFFFFC46B);
@@ -670,6 +718,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         bluetoothMode=false;bluetoothDeviceId=-1;bluetoothSearchRequested=false;
+        java.util.Arrays.fill(bluetoothKeyButtons,false);
+        java.util.Arrays.fill(bluetoothMotionButtons,false);
+        currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
