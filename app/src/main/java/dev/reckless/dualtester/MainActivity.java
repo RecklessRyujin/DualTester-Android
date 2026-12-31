@@ -782,7 +782,21 @@ public class MainActivity extends Activity {
     private void closeController(){
         stopLightingAnimation();reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;previousMutePressed=false;
-        if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
+        if(connection!=null){
+            try{
+                byte[] reset=DualSenseUsbProtocol.buildOutput(Color.rgb(0,64,255),0x04,0,0,false,true);
+                DualSenseUsbProtocol.sendOutput(connection,outputEndpoint,diagnosticsInterfaceId,reset);
+            }catch(Exception ignored){}
+            try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}
+            try{connection.close();}catch(Exception ignored){}
+        }
+        selectedLightEffect=0;
+        selectedLightColor=Color.rgb(0,64,255);
+        lightingBaseColor=selectedLightColor;
+        selectedPlayerLeds=0x04;
+        selectedLedBrightness=0;
+        selectedMuteLedMode=0;
+        selectedMicMuted=false;
         connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
     @Override protected void onDestroy(){stopLightingAnimation();closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}super.onDestroy();}
