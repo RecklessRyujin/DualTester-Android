@@ -44,7 +44,11 @@ public class MainActivity extends Activity {
     private Thread lightingAnimationThread;
     private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;
     private boolean selectedMicMuted=false;
-    private DualSenseUsbProtocol.Snapshot latestSnapshot;
+    private volatile DualSenseUsbProtocol.Snapshot latestSnapshot;
+    private TextView persistentCalibrationStatus;
+    private volatile boolean persistentCalibrationRunning=false;
+    private DualSensePersistentCalibration.Result pendingPersistentCalibration;
+    private boolean persistentCalibrationSaved=false;
     private volatile DualSenseUsbProtocol.Calibration motionCalibration;
     private StickPadView leftStickView, rightStickView;
     private DualSenseControllerView controllerView;
@@ -278,12 +282,21 @@ public class MainActivity extends Activity {
         drift=card(content,driftText(),0xFFB9C5D1);
         section("SAMPLE STATISTICS");
         stickHint=card(content,sampleText(),0xFF9AA8B7);
-        section("STICK CALIBRATION");
+        section("CONTROLLER-SIDE CALIBRATION  ·  PS5");
+        String persistentText=persistentCalibrationSaved
+                ?"Calibration was saved to the DualSense memory. Power the controller fully off for 10 seconds, then connect it to your PS5 to test."
+                :pendingPersistentCalibration==null
+                    ?"This writes the stick-center calibration into the DualSense itself. It can remain active when the controller is moved to your PS5. Connect by USB and leave both sticks untouched during calibration."
+                    :pendingPersistentCalibration.summary()+"\n\n"+(pendingPersistentCalibration.safeToSave()?"Verified enough to offer a permanent save.":"The result did not pass the safety check. Do not save it.");
+        persistentCalibrationStatus=card(content,persistentText,0xFFB7C4D0);
+        actionButton(content,"CALIBRATE DUALSENSE CENTER",()->startPersistentCenterCalibration());
+        secondaryActionButton(content,"SAVE VERIFIED CALIBRATION TO CONTROLLER",()->confirmSavePersistentCalibration());
+        section("APP-ONLY CALIBRATION");
         calibrationStatus=card(content,calibrationStatusText(),0xFFB7C4D0);
-        actionButton(content,"CALIBRATE CENTER / DEADZONE",()->startCenterCalibration());
-        secondaryActionButton(content,"CALIBRATE FULL STICK RANGE",()->startRangeCalibration());
-        secondaryActionButton(content,"RESET STICK CALIBRATION",()->resetStickCalibration());
-        deadzoneLabel=text("SOFTWARE DEADZONE  "+Math.round(deadzonePercent*100)+"%",11,0xFF55D99A,true);
+        actionButton(content,"APP-ONLY CENTER CALIBRATION",()->startCenterCalibration());
+        secondaryActionButton(content,"APP-ONLY RANGE CALIBRATION",()->startRangeCalibration());
+        secondaryActionButton(content,"RESET APP-ONLY CALIBRATION",()->resetStickCalibration());
+        deadzoneLabel=text("APP-ONLY SOFTWARE DEADZONE  "+Math.round(deadzonePercent*100)+"%",11,0xFF55D99A,true);
         deadzoneLabel.setPadding(0,dp(12),0,dp(4));content.addView(deadzoneLabel);
         deadzoneSlider=new SeekBar(this);deadzoneSlider.setMax(20);deadzoneSlider.setProgress(Math.round(deadzonePercent*100));content.addView(deadzoneSlider);
         deadzoneSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -297,7 +310,7 @@ public class MainActivity extends Activity {
         });
         effectiveReadout=card(content,effectiveStickText(),0xFFFFFFFF);
         actionButton(content,"RESET SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
-        infoCard("IMPORTANT","This calibrates how DualTester interprets and displays stick input. Android's public USB HID API does not expose a supported command to rewrite the DualSense's internal analog-stick center or hardware deadzone. Your calibration is saved locally and does not alter controller firmware or affect other games.");
+        infoCard("IMPORTANT","The PS5-persistent center calibration above uses the DualSense USB feature-report protocol to update the controller itself. The separate APP-ONLY center, range and software deadzone controls below only affect DualTester’s display and are not sent to the PS5. Hardware wear or a damaged stick still requires repair.");
         refreshStickScreen();
     }
     private void addStickPanel(LinearLayout parent,StickPadView pad){
@@ -361,6 +374,118 @@ public class MainActivity extends Activity {
             .putFloat("dz",deadzonePercent).putFloat("ln",leftNoise).putFloat("rn",rightNoise)
             .putBoolean("range",rangeCalibrated).apply();
     }
+
+    private void startPersistentCenterCalibration(){
+        if(connection==null){setStatus("Connect a standard DualSense by USB before calibrating.");return;}
+        if(connectedUsbDevice!=null&&connectedUsbDevice.getProductId()==DUALSENSE_EDGE){
+            setStatus("Persistent calibration is currently limited to the standard DualSense. Edge calibration is not enabled because its stick-module protocol needs separate validation.");
+            return;
+        }
+        if(persistentCalibrationRunning){setStatus("A controller calibration operation is already running.");return;}
+        final UsbDeviceConnection active=connection;
+        final int intf=diagnosticsInterfaceId;
+        if(intf<0){setStatus("The controller USB interface is not ready.");return;}
+        pendingPersistentCalibration=null;
+        persistentCalibrationSaved=false;
+        persistentCalibrationRunning=true;
+        if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText("Preparing USB controller calibration…");
+        setStatus("Checking controller memory and stick stability…");
+        new Thread(()->{
+            try{
+                Thread diagnostic=diagnosticsReader;
+                if(diagnostic!=null&&diagnostic!=Thread.currentThread()&&diagnostic.isAlive()){
+                    diagnostic.join(15000);
+                    if(diagnostic.isAlive())throw new IllegalStateException("Controller diagnostics are still using the USB feature-report channel. Wait a moment and retry.");
+                }
+                if(connection!=active)throw new IllegalStateException("The controller disconnected before calibration began.");
+                DualSensePersistentCalibration engine=new DualSensePersistentCalibration(
+                    active,intf,()->latestSnapshot,message->ui.post(()->{
+                        if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText(message);
+                    }));
+                DualSensePersistentCalibration.Result result=engine.calibrateCenter();
+                ui.post(()->{
+                    pendingPersistentCalibration=result;
+                    persistentCalibrationSaved=false;
+                    if(persistentCalibrationStatus!=null){
+                        persistentCalibrationStatus.setText(result.summary()+"\n\n"+
+                            (result.safeToSave()
+                                ?"The temporary calibration passed the safety checks. Test the live readings, then choose SAVE TO CONTROLLER MEMORY if they look better."
+                                :"The result did not pass the safety checks. Do not save it to controller memory."));
+                    }
+                    setStatus(result.safeToSave()
+                        ?"Temporary DualSense center calibration applied. Review the before/after readings before saving."
+                        :"Calibration completed, but the result was not considered safe to save.");
+                });
+            }catch(Exception error){
+                final String message=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
+                final boolean power=error instanceof DualSensePersistentCalibration.CalibrationException
+                    &&((DualSensePersistentCalibration.CalibrationException)error).requiresPowerCycle;
+                ui.post(()->{
+                    if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText("CALIBRATION NOT VERIFIED\n"+message);
+                    setStatus(power
+                        ?"CALIBRATION INTERRUPTED — turn the controller fully off for 10 seconds before reconnecting."
+                        :"CALIBRATION NOT APPLIED — "+message);
+                });
+            }finally{
+                persistentCalibrationRunning=false;
+            }
+        },"DualSense-Persistent-Center-Calibration").start();
+    }
+
+    private void confirmSavePersistentCalibration(){
+        if(persistentCalibrationRunning){setStatus("Wait for the current controller operation to finish.");return;}
+        if(pendingPersistentCalibration==null){setStatus("Run the controller-side center calibration first.");return;}
+        if(!pendingPersistentCalibration.safeToSave()){
+            setStatus("This result failed the safety check and cannot be saved. Do not write it to controller memory.");
+            return;
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Save calibration to DualSense?")
+            .setMessage("This writes the verified center calibration into the controller's non-volatile memory. It is intended to remain active when you reconnect the controller to your PS5. Only continue if the before/after readings improved. Do not disconnect the cable during the write.")
+            .setNegativeButton("CANCEL",null)
+            .setPositiveButton("SAVE TO CONTROLLER",(dialog,which)->savePersistentCalibration())
+            .show();
+    }
+
+    private void savePersistentCalibration(){
+        if(connection==null||pendingPersistentCalibration==null){setStatus("Reconnect the same controller and run calibration again before saving.");return;}
+        if(persistentCalibrationRunning)return;
+        final UsbDeviceConnection active=connection;
+        final int intf=diagnosticsInterfaceId;
+        persistentCalibrationRunning=true;
+        if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText("Saving calibration into controller memory… do not disconnect.");
+        setStatus("Writing DualSense calibration memory…");
+        new Thread(()->{
+            try{
+                if(connection!=active)throw new IllegalStateException("The controller disconnected before the memory write.");
+                DualSensePersistentCalibration engine=new DualSensePersistentCalibration(
+                    active,intf,()->latestSnapshot,message->ui.post(()->{
+                        if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText(message);
+                    }));
+                String state=engine.saveToControllerMemory();
+                ui.post(()->{
+                    persistentCalibrationSaved=true;
+                    if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText(
+                        "SAVED TO DUALSENSE MEMORY\nMemory status: "+state+
+                        "\n\nNow hold the controller's PS button for about 10 seconds until it powers off. Then connect it directly to your PS5 and test the same game. The correction is stored in the controller, not in this Android app.");
+                    setStatus("Calibration saved to the DualSense. Power it fully off before testing on PS5.");
+                });
+            }catch(Exception error){
+                final String message=error.getMessage()==null?error.getClass().getSimpleName():error.getMessage();
+                final boolean power=error instanceof DualSensePersistentCalibration.CalibrationException
+                    &&((DualSensePersistentCalibration.CalibrationException)error).requiresPowerCycle;
+                ui.post(()->{
+                    if(persistentCalibrationStatus!=null)persistentCalibrationStatus.setText("MEMORY SAVE NOT VERIFIED\n"+message);
+                    setStatus(power
+                        ?"MEMORY STATE UNCERTAIN — power the controller fully off for 10 seconds before reconnecting."
+                        :"MEMORY SAVE FAILED — "+message);
+                });
+            }finally{
+                persistentCalibrationRunning=false;
+            }
+        },"DualSense-Persistent-Memory-Write").start();
+    }
+
     private void startCenterCalibration(){
         if(connection==null){setStatus("Connect the controller by USB before calibrating.");return;}
         capturingCenter=true;capturingRange=false;calibrationCaptureStart=SystemClock.elapsedRealtime();calibrationCaptureSamples=0;
@@ -1164,6 +1289,10 @@ public class MainActivity extends Activity {
     }
 
     private void refreshDiagnostics(){
+        if(persistentCalibrationRunning){
+            if(diagnostics!=null)diagnostics.setText("Controller calibration is using the USB feature-report channel. Wait until it finishes before refreshing diagnostics.");
+            return;
+        }
         final UsbDeviceConnection active=connection;
         final int intf=diagnosticsInterfaceId;
         final boolean edge=diagnosticsEdge;
