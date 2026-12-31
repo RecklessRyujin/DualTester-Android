@@ -100,7 +100,8 @@ public final class DualSenseUsbProtocol {
 
         public String batteryText() {
             if(!fullReport)return "Battery telemetry unavailable in basic report.";
-            return String.format(Locale.US,"Battery  %s  ·  %s",batteryLevel<0?"Unknown":batteryLevel*10+"%",charging);
+            String level=batteryLevel<0?"Unknown":batteryLevel>=10?"100%":(batteryLevel*10)+"–"+((batteryLevel+1)*10)+"%";
+            return String.format(Locale.US,"Battery  %s  ·  %s",level,charging);
         }
 
         public String headsetText() {
@@ -211,11 +212,12 @@ public final class DualSenseUsbProtocol {
         if(c==null||report==null||report.length!=48)return -1;
         if(out!=null){
             int n=c.bulkTransfer(out,report,report.length,1000);
-            if(n>=0)return n;
+            if(n==report.length)return n;
         }
         byte[] payload=new byte[47];
         System.arraycopy(report,1,payload,0,47);
-        return c.controlTransfer(0x21,0x09,0x0202,interfaceId,payload,payload.length,1000);
+        int sent=c.controlTransfer(0x21,0x09,0x0202,interfaceId,payload,payload.length,1000);
+        return sent==payload.length?sent:-1;
     }
 
     public static byte[] getFeature(UsbDeviceConnection c,int interfaceId,int reportId,int length) {
