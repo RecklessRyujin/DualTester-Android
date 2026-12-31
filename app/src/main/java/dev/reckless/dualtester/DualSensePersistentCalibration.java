@@ -180,7 +180,7 @@ public final class DualSensePersistentCalibration {
                 String.format(java.util.Locale.US,
                         "Stick input is moving or noisy (%.1f LSB). Do not calibrate yet; release both sticks and retry.",w.noise),false);
         double worst=Math.max(Math.hypot(w.lx-128,w.ly-128),Math.hypot(w.rx-128,w.ry-128));
-        if(worst>38.0) throw new CalibrationException(
+        if(worst>19.0) throw new CalibrationException(
                 String.format(java.util.Locale.US,
                         "Resting offset is too large (%.1f LSB). This quick center calibration is not safe for that amount of drift.",worst),false);
         return w;
@@ -243,9 +243,15 @@ public final class DualSensePersistentCalibration {
         if(!"LOCKED".equals(state)) throw new CalibrationException(
                 "Controller memory is "+state+". Refusing to write because its state is not safely locked.",false);
         say("Unlocking controller calibration memory…");
-        sendFeature(0x80,3,2,101,50,64,12);
-        byte[] unlockReply=receiveFeature(0x81);
-        if((unlockReply[0]&255)!=0x81) throw new CalibrationException("Unexpected memory-unlock response.",false);
+        try {
+            sendFeature(0x80,3,2,101,50,64,12);
+            byte[] unlockReply=receiveFeature(0x81);
+            if((unlockReply[0]&255)!=0x81) throw new CalibrationException("Unexpected memory-unlock response.",true);
+        } catch(CalibrationException unlockFailure) {
+            throw new CalibrationException(
+                    "The controller memory unlock could not be verified. Power the controller fully off for 10 seconds before reconnecting; do not attempt another calibration yet.",
+                    true,unlockFailure);
+        }
         pause(500);
         say("Locking memory to commit the calibration…");
         try {
