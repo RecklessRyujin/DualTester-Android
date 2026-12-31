@@ -43,6 +43,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, bluetoothEventDebug, lightValue;
     private View lightPreview;
     private String lastBluetoothEvent="No Bluetooth key events received yet.";
+    private String lastBluetoothMotionEvent="No Bluetooth motion events received yet.";
     private int selectedLightColor=Color.rgb(0,64,255);
     private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
@@ -267,7 +268,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
         section("BLUETOOTH INPUT EVENT INSPECTOR");
-        bluetoothEventDebug=card(content,lastBluetoothEvent,0xFF9AA8B7);
+        bluetoothEventDebug=card(content,lastBluetoothEvent+"\n\n"+lastBluetoothMotionEvent,0xFF9AA8B7);
         section("TRIGGER RESPONSE");
         triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST CHECKLIST");
@@ -379,7 +380,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             int sent=-1;
             try{
                 if(endpoint!=null)sent=active.bulkTransfer(endpoint,report,report.length,1000);
-                if(sent<0)sent=active.controlTransfer(0x21,0x09,0x0202,intf,report,report.length,1000);
+                if(sent<0){
+                    byte[] controlPayload=new byte[47];
+                    System.arraycopy(report,1,controlPayload,0,controlPayload.length);
+                    sent=active.controlTransfer(0x21,0x09,0x0202,intf,controlPayload,controlPayload.length,1000);
+                }
             }catch(Exception ignored){}
             final int result=sent;
             ui.post(()->{
@@ -595,9 +600,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }
         if(event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&connection==null&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
-            lastBluetoothEvent=String.format(Locale.US,"MOTION EVENT  ·  SOURCE 0x%X\nButton state: 0x%X  ·  Action: %d  ·  Device: %s",
+            lastBluetoothMotionEvent=String.format(Locale.US,"MOTION EVENT  ·  SOURCE 0x%X\nButton state: 0x%X  ·  Action: %d  ·  Device: %s",
                     event.getSource(),event.getButtonState(),event.getActionMasked(),event.getDevice().getName());
-            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent);
+            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent+"\n\n"+lastBluetoothMotionEvent);
         }
         if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
