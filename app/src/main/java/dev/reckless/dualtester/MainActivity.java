@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private volatile DualSenseUsbProtocol.Calibration motionCalibration;
     private StickPadView leftStickView, rightStickView;
     private DualSenseControllerView controllerView;
-    private Button[] navButtons=new Button[5];
+    private Button[] navButtons=new Button[7];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
     private int samples=0;
@@ -63,7 +63,12 @@ public class MainActivity extends Activity {
     private SeekBar deadzoneSlider;
     private int currentLx=128,currentLy=128,currentRx=128,currentRy=128,currentL2=0,currentR2=0;
     private String currentButtonText="No buttons pressed";
-    private final String[] tabNames={"HOME","STICKS","BUTTONS","DIAGNOSTICS","SETTINGS"};
+    private final String[] tabNames={"HOME","STICKS","BUTTONS","USAGE","DEVICE","DIAGNOSTICS","SETTINGS"};
+    private final UsbLinkMonitor linkMonitor=new UsbLinkMonitor();
+    private String latestDiagnosticsText="Controller diagnostics have not been read yet.";
+    private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality;
+    private final long[] liveButtonPresses=new long[DualSenseUsbProtocol.BUTTON_NAMES.length];
+    private final boolean[] previousButtons=new boolean[DualSenseUsbProtocol.BUTTON_NAMES.length];
     private final String[] buttonNames=DualSenseUsbProtocol.BUTTON_NAMES;
     private final BroadcastReceiver permissionReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
@@ -194,13 +199,15 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(int index){
-        activeTab=Math.max(0,Math.min(4,index));
+        activeTab=Math.max(0,Math.min(6,index));
         content.removeAllViews();
         if(screenTitle!=null)screenTitle.setText(tabNames[activeTab]);
         if(index==0)buildHome();
         else if(index==1)buildSticks();
         else if(index==2)buildButtons();
-        else if(index==3){buildDiagnostics();refreshDiagnostics();}
+        else if(index==3){buildUsage();if(connection!=null)refreshDiagnostics();}
+        else if(index==4){buildDevice();if(connection!=null)refreshDiagnostics();}
+        else if(index==5){buildDiagnostics();refreshDiagnostics();}
         else buildSettings();
         if(drawer!=null&&drawer.isShowing())drawer.dismiss();
     }
@@ -213,7 +220,9 @@ public class MainActivity extends Activity {
         section("TEST YOUR CONTROLLER");
         navigationCard("01","ANALOG STICKS","Live stick position, centering and drift checks",1);
         navigationCard("02","BUTTON TESTER","Buttons, D-pad, stick clicks and trigger response",2);
-        navigationCard("03","DIAGNOSTICS","USB reports and controller-reported information",3);
+        navigationCard("03","USAGE & WEAR","Lifetime counters, stick wear and button history",3);
+        navigationCard("04","DEVICE INFORMATION","Firmware, factory parts and sensor calibration",4);
+        navigationCard("05","DIAGNOSTICS","USB report stream, raw input and telemetry",5);
         section("QUICK NOTES");
         infoCard("USB CONNECTION","Use a USB-C data cable. Tap Connect via USB and approve Android's device-access prompt.");
         updateDashboard();
@@ -383,9 +392,81 @@ public class MainActivity extends Activity {
         infoCard("SYSTEM CONTROLS","Test Create, Options, PS, touchpad click and Mute where exposed by the device.");
     }
 
+    private void buildUsage(){
+        heading("USAGE & WEAR","Controller-stored lifetime data and live input counts");
+        section("LIFETIME USAGE");
+        usageDetails=card(content,extractUsage(latestDiagnosticsText),0xFFFFFFFF);
+        actionButton(content,"REFRESH LIFETIME DATA",()->refreshDiagnostics());
+        section("LIVE BUTTON COUNTERS");
+        livePressDetails=card(content,livePressText(),0xFFFFFFFF);
+        infoCard("COUNTER SOURCE","Lifetime values are read from the controller's own memory. Live button counts are measured by DualTester while this app is open; they are not written back into the controller.");
+        section("STICK WEAR");
+        infoCard("WEAR ESTIMATE","Where the controller exposes stick movement counters, the original DualTester estimates wear against the published rated-cycle reference. This is an estimate, not a physical inspection or a guarantee of remaining life.");
+    }
+
+    private void buildDevice(){
+        heading("DEVICE INFORMATION","Controller identity, firmware and factory hardware");
+        section("IDENTIFICATION & FIRMWARE");
+        deviceDetails=card(content,extractDevice(latestDiagnosticsText),0xFFFFFFFF);
+        actionButton(content,"READ DEVICE INFORMATION AGAIN",()->refreshDiagnostics());
+        section("FACTORY COMPONENTS");
+        infoCard("HARDWARE DETAILS","The USB diagnostic command set may return the controller serial, factory color, board revision, battery module, haptic motors and trigger modules. Some controllers and firmware versions do not expose every field.");
+        section("MOTION SENSOR CALIBRATION");
+        infoCard("FACTORY CALIBRATION","The controller's factory gyro and accelerometer calibration is read from its feature report. It is used to scale the live motion telemetry; it does not recalibrate or rewrite the sensor.");
+        actionButton(content,"COPY DEVICE REPORT",()->copyReportToClipboard());
+    }
+
+    private String extractUsage(String source){
+        if(source==null)return "Connect a controller and read its lifetime usage report.";
+        int start=source.indexOf("LIFETIME USAGE");
+        if(start<0)return "Lifetime usage is not available yet. Connect by USB and refresh.";
+        int end=source.indexOf("\\nBATTERY SENSOR",start);if(end<0)end=source.indexOf("\\nFACTORY DEVICE DETAILS",start);if(end<0)end=source.length();
+        return source.substring(start,end).trim();
+    }
+    private String extractDevice(String source){
+        if(source==null||source.isEmpty())return "Connect a DualSense by USB to read device information.";
+        StringBuilder out=new StringBuilder();
+        for(String line:source.split("\\n")){
+            String lower=line.toLowerCase(Locale.US);
+            if(lower.contains("dualsense usb diagnostics")||lower.contains("controller")||lower.contains("model")||
+                lower.contains("firmware")||lower.contains("hardware")||lower.contains("bootloader")||
+                lower.contains("dsp")||lower.contains("factory")||lower.contains("serial")||
+                lower.contains("color")||lower.contains("board")||lower.contains("battery module")||
+                lower.contains("motor")||lower.contains("pcba")||lower.contains("trigger module")||
+                lower.contains("touchpad")||lower.contains("uid")||lower.contains("motion calibration")||
+                lower.contains("gyroscope scale"))out.append(line).append('\\n');
+        }
+        return out.length()==0?"Device information is not available yet.":out.toString().trim();
+    }
+    private String livePressText(){
+        StringBuilder out=new StringBuilder("COUNTED WHILE THIS APP IS OPEN\\n");
+        for(int i=0;i<liveButtonPresses.length;i++)if(liveButtonPresses[i]>0)
+            out.append(DualSenseUsbProtocol.BUTTON_NAMES[i]).append(": ").append(liveButtonPresses[i]).append('\\n');
+        if(out.toString().endsWith("OPEN\\n"))out.append("No button presses counted yet.");
+        return out.toString().trim();
+    }
+    private void copyReportToClipboard(){
+        StringBuilder json=new StringBuilder("{\\n");
+        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\\n");
+        json.append("  \\"connection\\": \\"USB\\",\\n");
+        json.append("  \\"stickCalibration\\": {\\"center\\":[")
+            .append(centerLx).append(',').append(centerLy).append(',').append(centerRx).append(',').append(centerRy)
+            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\\n");
+        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\\n");
+        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\\n}");
+        android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",json.toString()));
+        setStatus("Device report copied to clipboard.");
+    }
+    private String jsonEscape(String value){
+        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\\n","\\\\n").replace("\\r","\\\\r");
+    }
+
     private void buildDiagnostics(){
-        heading("DIAGNOSTICS","Full USB HID telemetry and controller data");
+        heading("DIAGNOSTICS","USB HID report stream, raw input and live telemetry");
         diagnostics=card(content,"Connect a DualSense over USB to read controller information.",0xFFFFFFFF);
+        section("USB CONNECTION QUALITY");
+        connectionQuality=card(content,"Waiting for USB input reports…",0xFFFFFFFF);
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
         section("BATTERY & HEADSET");
         batteryTelemetry=card(content,"Battery telemetry will appear when a full USB input report is received.",0xFFFFFFFF);
@@ -595,9 +676,9 @@ public class MainActivity extends Activity {
         TextView state=text(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER",11,controllerConnected()?0xFF55D99A:0xFFFFC46B,true);session.addView(state);
         LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,-2);sl.bottomMargin=dp(22);panel.addView(session,sl);
         TextView group=text("WORKSPACE",9,0xFF718394,true);group.setLetterSpacing(0.14f);group.setPadding(dp(4),0,0,dp(9));panel.addView(group);
-        String[] labels={"Overview","Analog sticks","Button tester","Diagnostics","Settings"};
-        String[] descriptions={"Connection and test shortcuts","Live stick position and centering","Buttons, D-pad and trigger response","USB reports and connection details","Connection and display preferences"};
-        String[] icons={"⌂","◎","✣","▤","⚙"};
+        String[] labels={"Overview","Analog sticks","Button tester","Usage & wear","Device information","Diagnostics","Settings"};
+        String[] descriptions={"Connection and test shortcuts","Live stick position and calibration","Buttons, D-pad and trigger response","Lifetime use, presses and stick wear","Firmware, factory parts and sensor calibration","USB reports, telemetry and connection quality","Lighting and app preferences"};
+        String[] icons={"⌂","◎","✣","◷","▣","▤","⚙"};
         for(int i=0;i<labels.length;i++){
             final int tab=i;boolean selected=activeTab==i;
             LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setPadding(dp(13),dp(10),dp(10),dp(10));
@@ -814,6 +895,8 @@ public class MainActivity extends Activity {
             return false;
         }
         connection=c;
+        linkMonitor.reset(SystemClock.elapsedRealtime());
+        java.util.Arrays.fill(previousButtons,false);
         connectedUsbDevice=d;
         claimedInterface=chosen;
         inputEndpoint=in;
@@ -864,6 +947,13 @@ public class MainActivity extends Activity {
         DualSenseUsbProtocol.Snapshot snapshot=DualSenseUsbProtocol.parseInput(b,motionCalibration);
         if(snapshot==null)return;
         latestSnapshot=snapshot;
+        linkMonitor.report(SystemClock.elapsedRealtime(),snapshot.sequence);
+        for(int i=0;i<snapshot.buttons.length;i++){
+            if(snapshot.buttons[i]&&!previousButtons[i])liveButtonPresses[i]++;
+            previousButtons[i]=snapshot.buttons[i];
+        }
+        if(livePressDetails!=null)livePressDetails.setText(livePressText());
+        if(connectionQuality!=null)connectionQuality.setText(linkMonitor.summary(SystemClock.elapsedRealtime()));
         currentLx=snapshot.lx;currentLy=snapshot.ly;currentRx=snapshot.rx;currentRy=snapshot.ry;
         currentL2=snapshot.l2;currentR2=snapshot.r2;
         currentButtonText=snapshot.pressedButtons();
@@ -923,7 +1013,8 @@ public class MainActivity extends Activity {
         selectedLedBrightness=0;
         selectedMuteLedMode=0;
         selectedMicMuted=false;
-        connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
+        connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;
+        capturingCenter=false;capturingRange=false;java.util.Arrays.fill(previousButtons,false);setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
     @Override protected void onDestroy(){stopLightingAnimation();closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}super.onDestroy();}
 }
