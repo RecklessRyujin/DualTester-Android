@@ -646,7 +646,7 @@ public class MainActivity extends Activity {
                     if(diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result+"\n\nMotion calibration: "+(calibration!=null&&calibration.valid?"valid":"not available / invalid")+".");
                 }
             });
-        }
+        },"DualSense-Diagnostics");
         diagnosticsReader.start();
     }
 
