@@ -417,23 +417,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
         int hatX=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X));
         int hatY=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
-        int state=e.getButtonState();
+        // Android delivers controller buttons as KeyEvents; getButtonState() is
+        // intended for mouse/stylus buttons. Keep only the D-pad hat state here.
+        java.util.Arrays.fill(bluetoothMotionButtons,false);
         bluetoothMotionButtons[0]=hatY<0;bluetoothMotionButtons[1]=hatX>0;
         bluetoothMotionButtons[2]=hatY>0;bluetoothMotionButtons[3]=hatX<0;
-        bluetoothMotionButtons[4]=(state&0x1000)!=0; // Android gamepad X / Square
-        bluetoothMotionButtons[5]=(state&0x0100)!=0; // Android gamepad A / Cross
-        bluetoothMotionButtons[6]=(state&0x0200)!=0; // Android gamepad B / Circle
-        bluetoothMotionButtons[7]=(state&0x2000)!=0; // Android gamepad Y / Triangle
-        bluetoothMotionButtons[8]=(state&0x0008)!=0;
-        bluetoothMotionButtons[9]=(state&0x0010)!=0;
-        bluetoothMotionButtons[10]=(state&0x0020)!=0;
-        bluetoothMotionButtons[11]=(state&0x0040)!=0;
-        bluetoothMotionButtons[12]=(state&0x200000)!=0;
-        bluetoothMotionButtons[13]=(state&0x100000)!=0;
-        bluetoothMotionButtons[14]=(state&0x40000)!=0;
-        bluetoothMotionButtons[15]=(state&0x80000)!=0;
-        bluetoothMotionButtons[16]=(state&0x400000)!=0;
-        bluetoothMotionButtons[17]=(state&0x0400)!=0;
         renderBluetoothButtons();
         updateDashboard();
     }
