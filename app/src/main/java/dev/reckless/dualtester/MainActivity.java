@@ -346,7 +346,12 @@ public class MainActivity extends Activity {
     }
     private void finishStickCapture(){
         final boolean wasRangeCapture=capturingRange;
-        if(calibrationCaptureSamples<30){capturingCenter=false;capturingRange=false;setStatus("Calibration cancelled: not enough input samples were collected.");return;}
+        boolean rangeCaptureAccepted=true;
+        if(calibrationCaptureSamples<30){
+            capturingCenter=false;capturingRange=false;
+            setStatus("Calibration cancelled: not enough input samples were collected.");
+            return;
+        }
         if(capturingCenter){
             centerLx=(int)Math.round(captureLx/calibrationCaptureSamples);centerLy=(int)Math.round(captureLy/calibrationCaptureSamples);
             centerRx=(int)Math.round(captureRx/calibrationCaptureSamples);centerRy=(int)Math.round(captureRy/calibrationCaptureSamples);
@@ -360,13 +365,17 @@ public class MainActivity extends Activity {
             deadzonePercent=Math.min(0.20f,Math.max(0.03f,Math.max(leftNoise,rightNoise)*1.5f+0.01f));
             if(deadzoneSlider!=null)deadzoneSlider.setProgress(Math.round(deadzonePercent*100));
         }else if(capturingRange){
-            minLx=captureMinLx;minLy=captureMinLy;minRx=captureMinRx;minRy=captureMinRy;
-            maxLx=captureMaxLx;maxLy=captureMaxLy;maxRx=captureMaxRx;maxRy=captureMaxRy;
-            rangeCalibrated=(maxLx-minLx)>=100&&(maxLy-minLy)>=100&&(maxRx-minRx)>=100&&(maxRy-minRy)>=100;
+            rangeCaptureAccepted=(captureMaxLx-captureMinLx)>=100&&(captureMaxLy-captureMinLy)>=100
+                &&(captureMaxRx-captureMinRx)>=100&&(captureMaxRy-captureMinRy)>=100;
+            if(rangeCaptureAccepted){
+                minLx=captureMinLx;minLy=captureMinLy;minRx=captureMinRx;minRy=captureMinRy;
+                maxLx=captureMaxLx;maxLy=captureMaxLy;maxRx=captureMaxRx;maxRy=captureMaxRy;
+                rangeCalibrated=true;
+            }
         }
         capturingCenter=false;capturingRange=false;saveStickCalibration();refreshStickScreen();
-        setStatus(wasRangeCapture&&!rangeCalibrated
-            ?"Range capture saved, but the sweep was incomplete. Repeat and move each stick through all directions."
+        setStatus(wasRangeCapture&&!rangeCaptureAccepted
+            ?"Range calibration was incomplete; the previous range settings were kept. Repeat and move each stick through all directions."
             :"Stick calibration captured and saved on this Android device.");
     }
     private void resetStickCalibration(){
