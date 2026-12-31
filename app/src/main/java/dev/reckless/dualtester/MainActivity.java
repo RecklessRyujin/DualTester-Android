@@ -70,7 +70,8 @@ public class MainActivity extends Activity {
     private final String[] tabNames={"HOME","STICKS","BUTTONS","USAGE","DEVICE","DIAGNOSTICS","SETTINGS"};
     private final UsbLinkMonitor linkMonitor=new UsbLinkMonitor();
     private String latestDiagnosticsText="Controller diagnostics have not been read yet.";
-    private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality,rawFieldDetails,sensorCalibrationDetails;
+    private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality,rawFieldDetails,sensorCalibrationDetails,overviewSummary;
+    private DualSenseControllerView homeControllerView;
     private LinearLayout usageHeatmap;
     private final long[] liveButtonPresses=new long[DualSenseUsbProtocol.BUTTON_NAMES.length];
     private final boolean[] previousButtons=new boolean[DualSenseUsbProtocol.BUTTON_NAMES.length];
@@ -222,6 +223,12 @@ public class MainActivity extends Activity {
         section("CONNECTION");
         actionButton(content,"CONNECT VIA USB",()->findController());
         secondaryActionButton(content,"DISCONNECT",()->closeController());
+        section("LIVE CONTROLLER OVERVIEW");
+        homeControllerView=new DualSenseControllerView(this);
+        homeControllerView.setBackground(rounded(0xFF111A23,0xFF2B3B48,dp(14)));
+        LinearLayout.LayoutParams homeMapParams=new LinearLayout.LayoutParams(-1,dp(190));homeMapParams.bottomMargin=dp(10);
+        content.addView(homeControllerView,homeMapParams);
+        overviewSummary=card(content,"Connect a DualSense controller to see live input and controller telemetry.",0xFFFFFFFF);
         section("TEST YOUR CONTROLLER");
         navigationCard("01","ANALOG STICKS","Live stick position, centering and drift checks",1);
         navigationCard("02","BUTTON TESTER","Buttons, D-pad, stick clicks and trigger response",2);
