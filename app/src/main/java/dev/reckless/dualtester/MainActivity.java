@@ -131,10 +131,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void buildDiagnostics(){
         heading("DIAGNOSTICS","Firmware and controller-reported statistics");
-        actionButton(content,"REFRESH LIFETIME DATA",()->refreshDiagnostics());
+        actionButton(content,"REFRESH CONNECTION DIAGNOSTICS",()->refreshDiagnostics());
         diagnostics=card(content,bluetoothConnected()?"BLUETOOTH CONNECTED\\nLive controller input is active. Firmware and lifetime feature reports require a USB connection.":"Connect a DualSense over USB to request firmware and lifetime information.",0xFFFFFFFF);
         section("RAW USB INPUT");
-        raw=card(content,"Waiting for input reports…",0xFF9AA8B7); raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
+        raw=card(content,bluetoothConnected()?"USB RAW REPORTS UNAVAILABLE\\nBluetooth input is handled by Android gamepad events. Raw HID reports are USB-only.":"Waiting for USB input reports…",0xFF9AA8B7); raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         infoCard("CONNECTION NOTE","Live input works over USB or Bluetooth. Firmware and lifetime counters use USB HID feature reports and are not currently available over the standard Android Bluetooth gamepad interface.");
         infoCard("DATA NOTE","Lifetime counters are supplied by controller firmware. Some firmware revisions do not expose every counter. This app does not infer battery health, stick wear, or a definitive drift diagnosis from unavailable data.");
     }
