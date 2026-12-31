@@ -346,7 +346,6 @@ public class MainActivity extends Activity {
     }
     private void finishStickCapture(){
         final boolean wasRangeCapture=capturingRange;
-        boolean rangeCaptureAccepted=true;
         if(calibrationCaptureSamples<30){capturingCenter=false;capturingRange=false;setStatus("Calibration cancelled: not enough input samples were collected.");return;}
         if(capturingCenter){
             centerLx=(int)Math.round(captureLx/calibrationCaptureSamples);centerLy=(int)Math.round(captureLy/calibrationCaptureSamples);
@@ -361,17 +360,13 @@ public class MainActivity extends Activity {
             deadzonePercent=Math.min(0.20f,Math.max(0.03f,Math.max(leftNoise,rightNoise)*1.5f+0.01f));
             if(deadzoneSlider!=null)deadzoneSlider.setProgress(Math.round(deadzonePercent*100));
         }else if(capturingRange){
-            rangeCaptureAccepted=(captureMaxLx-captureMinLx)>=100&&(captureMaxLy-captureMinLy)>=100
-                &&(captureMaxRx-captureMinRx)>=100&&(captureMaxRy-captureMinRy)>=100;
-            if(rangeCaptureAccepted){
-                minLx=captureMinLx;minLy=captureMinLy;minRx=captureMinRx;minRy=captureMinRy;
-                maxLx=captureMaxLx;maxLy=captureMaxLy;maxRx=captureMaxRx;maxRy=captureMaxRy;
-                rangeCalibrated=true;
-            }
+            minLx=captureMinLx;minLy=captureMinLy;minRx=captureMinRx;minRy=captureMinRy;
+            maxLx=captureMaxLx;maxLy=captureMaxLy;maxRx=captureMaxRx;maxRy=captureMaxRy;
+            rangeCalibrated=(maxLx-minLx)>=100&&(maxLy-minLy)>=100&&(maxRx-minRx)>=100&&(maxRy-minRy)>=100;
         }
         capturingCenter=false;capturingRange=false;saveStickCalibration();refreshStickScreen();
-        setStatus(wasRangeCapture&&!rangeCaptureAccepted
-            ?"Range calibration was incomplete; the previous range settings were kept. Repeat and move each stick through all directions."
+        setStatus(wasRangeCapture&&!rangeCalibrated
+            ?"Range capture saved, but the sweep was incomplete. Repeat and move each stick through all directions."
             :"Stick calibration captured and saved on this Android device.");
     }
     private void resetStickCalibration(){
@@ -1069,7 +1064,58 @@ public class MainActivity extends Activity {
             if(attempt<8){
                 setStatus("USB access granted. Retrying controller interface…");
                 final int next=attempt+1;
-                ui.postDelayed(()->o    private void refreshDiagnostics(){
+                ui.postDelayed(()->openDeviceAfterPermission(targetDevice,next),300);
+            }
+        }
+    }
+
+    private boolean openDevice(UsbDevice d,UsbDeviceConnection c){
+        closeController();
+        UsbInterface chosen=null;
+        UsbEndpoint in=null, out=null;
+        for(int i=0;i<d.getInterfaceCount();i++){
+            UsbInterface it=d.getInterface(i);
+            if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;
+            for(int e=0;e<it.getEndpointCount();e++){
+                UsbEndpoint ep=it.getEndpoint(e);
+                if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
+                    chosen=it;in=ep;
+                }else if(ep.getDirection()==UsbConstants.USB_DIR_OUT&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
+                    out=ep;
+                }
+            }
+            if(chosen!=null&&in!=null)break;
+        }
+        if(chosen==null||in==null){
+            c.close();
+            setStatus("●  UNSUPPORTED USB INTERFACE\nNo HID interrupt input endpoint found.");
+            return false;
+        }
+        if(!c.claimInterface(chosen,true)){
+            c.close();
+            setStatus("USB interface is not ready yet. Retrying…");
+            return false;
+        }
+        connection=c;
+        linkMonitor.reset(SystemClock.elapsedRealtime());
+        java.util.Arrays.fill(previousButtons,false);
+        connectedUsbDevice=d;
+        claimedInterface=chosen;
+        inputEndpoint=in;
+        outputEndpoint=out;
+        diagnosticsInterfaceId=chosen.getId();
+        diagnosticsEdge=d.getProductId()==DUALSENSE_EDGE;
+        String name=d.getProductName();
+        if(name==null)name=diagnosticsEdge?"DualSense Edge":"DualSense";
+        model.setText(name+String.format(Locale.US,"  ·  VID %04X / PID %04X",d.getVendorId(),d.getProductId()));
+        setStatus("●  CONNECTED\nUSB input stream active.");
+        startReader();
+        refreshDiagnostics();
+        updateDashboard();
+        return true;
+    }
+
+    private void refreshDiagnostics(){
         final UsbDeviceConnection active=connection;
         final int intf=diagnosticsInterfaceId;
         final boolean edge=diagnosticsEdge;
@@ -1095,47 +1141,6 @@ public class MainActivity extends Activity {
                     if(usageHeatmap!=null)buildUsageHeatmap(result);
                     if(sensorCalibrationDetails!=null)sensorCalibrationDetails.setText(motionCalibrationText());
                     updateDashboard();
-                }
-            });
-        },"DualSense-Diagnostics");
-        diagnosticsReader.start();
-    }
-
-      claimedInterface=chosen;
-        inputEndpoint=in;
-        outputEndpoint=out;
-        diagnosticsInterfaceId=chosen.getId();
-        diagnosticsEdge=d.getProductId()==DUALSENSE_EDGE;
-        String name=d.getProductName();
-        if(name==null)name=diagnosticsEdge?"DualSense Edge":"DualSense";
-        model.setText(name+String.format(Locale.US,"  ·  VID %04X / PID %04X",d.getVendorId(),d.getProductId()));
-        setStatus("●  CONNECTED\nUSB input stream active.");
-        startReader();
-        refreshDiagnostics();
-        updateDashboard();
-        return true;
-    }
-
-    private void refreshDiagnostics(){
-        final UsbDeviceConnection active=connection;
-        final int intf=diagnosticsInterfaceId;
-        final boolean edge=diagnosticsEdge;
-        if(active==null||intf<0){
-            if(diagnostics!=null)diagnostics.setText("NO CONTROLLER CONNECTED\nConnect a DualSense using USB and approve Android USB permission.");
-            if(raw!=null)raw.setText("USB HID INPUT REPORT\nNo report received yet.");
-            return;
-        }
-        if(diagnostics!=null)diagnostics.setText("USB CONNECTED\nRequesting controller-reported firmware and lifetime data…");
-        Thread old=diagnosticsReader;
-        if(old!=null&&old.isAlive())old.interrupt();
-        diagnosticsReader=new Thread(()->{
-            String result=DualSenseDiagnostics.read(active,intf,edge);
-            byte[] calibrationBytes=DualSenseUsbProtocol.getFeature(active,intf,0x05,64);
-            DualSenseUsbProtocol.Calibration calibration=DualSenseUsbProtocol.parseCalibration(calibrationBytes);
-            ui.post(()->{
-                if(connection==active){
-                    motionCalibration=calibration;
-                    if(diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result+"\n\nMotion calibration: "+(calibration!=null&&calibration.valid?"valid":"not available / invalid")+".");
                 }
             });
         },"DualSense-Diagnostics");
