@@ -209,17 +209,38 @@ public class MainActivity extends Activity {
         activeTab=Math.max(0,Math.min(6,index));
         content.removeAllViews();
         if(screenTitle!=null)screenTitle.setText(tabNames[activeTab]);
-        if(index==0)buildHome();
-        else if(index==1)buildSticks();
-        else if(index==2)buildButtons();
-        else if(index==3){buildUsage();if(connection!=null)refreshDiagnostics();}
-        else if(index==4){buildDevice();if(connection!=null)refreshDiagnostics();}
-        else if(index==5){buildDiagnostics();refreshDiagnostics();}
-        else buildSettings();
+        try{
+            if(activeTab==0)buildHome();
+            else if(activeTab==1)buildSticks();
+            else if(activeTab==2)buildButtons();
+            else if(activeTab==3){buildUsage();if(connection!=null)refreshDiagnostics();}
+            else if(activeTab==4){buildDevice();if(connection!=null)refreshDiagnostics();}
+            else if(activeTab==5){buildDiagnostics();refreshDiagnostics();}
+            else buildSettings();
+        }catch(RuntimeException error){
+            android.util.Log.e("DualTester","Unable to open "+tabNames[activeTab],error);
+            showScreenError(tabNames[activeTab],error);
+        }
         if(drawer!=null&&drawer.isShowing())drawer.dismiss();
     }
 
-    private void buildHome(){
+    private void showScreenError(String screen,RuntimeException error){
+        content.removeAllViews();
+        heading(screen,"This screen encountered an error");
+        String message=error.getClass().getSimpleName()+": "+String.valueOf(error.getMessage());
+        infoCard("SCREEN ERROR",message);
+        StringBuilder trace=new StringBuilder("DualTester screen error: ").append(screen).append("\\n").append(message);
+        for(StackTraceElement line:error.getStackTrace())trace.append("\\n at ").append(line.toString());
+        final String report=trace.toString();
+        actionButton(content,"COPY ERROR DETAILS",()->{
+            android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+            if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("DualTester screen error",report));setStatus("Screen error details copied.");}
+        });
+        secondaryActionButton(content,"RETURN TO OVERVIEW",()->showTab(0));
+        infoCard("WHAT TO SEND","If this screen still fails, use COPY ERROR DETAILS and paste the result here. It identifies the exact failing class and line.");
+    }
+
+    private void buildHome(){    private void buildHome(){
         heading("OVERVIEW","Your DualSense controller workspace");
         section("CONNECTION");
         actionButton(content,"CONNECT VIA USB",()->findController());
@@ -860,8 +881,8 @@ public class MainActivity extends Activity {
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
         panel.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
         ScrollView drawerScroll=new ScrollView(this);
-        drawerScroll.setFillViewport(false);
-        drawerScroll.setVerticalScrollBarEnabled(true);
+        drawerScroll.setFillViewport(true);
+        drawerScroll.setVerticalScrollBarEnabled(true);\n        drawerScroll.setScrollbarFadingEnabled(false);
         drawerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         drawerScroll.setBackgroundColor(0xFF0E1720);
         panel.setPadding(dp(18),dp(26),dp(18),dp(18));panel.setBackgroundColor(0xFF0E1720);
