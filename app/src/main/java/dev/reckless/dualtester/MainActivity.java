@@ -460,6 +460,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         java.util.Arrays.fill(bluetoothMotionButtons,false);
         bluetoothMotionButtons[0]=hatY<0;bluetoothMotionButtons[1]=hatX>0;
         bluetoothMotionButtons[2]=hatY>0;bluetoothMotionButtons[3]=hatX<0;
+        bluetoothKeyButtons[17]=(e.getButtonState()&MotionEvent.BUTTON_PRIMARY)!=0;
+        bluetoothKeyButtons[18]=(e.getButtonState()&MotionEvent.BUTTON_SECONDARY)!=0;
+        recordButtonTransitions(combinedBluetoothButtons());
         renderBluetoothButtons();
         updateDashboard();
     }
@@ -480,7 +483,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private int extraButtonIndex(int key){
         switch(key){
-            case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_VOLUME_MUTE:case KeyEvent.KEYCODE_MICMUTE:return 18;
+            case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_VOLUME_MUTE:return 18;
             case KeyEvent.KEYCODE_BUTTON_1:return 17;
             case KeyEvent.KEYCODE_BUTTON_2:return 18;
             case KeyEvent.KEYCODE_ENTER:return 17;
