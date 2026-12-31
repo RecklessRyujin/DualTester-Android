@@ -40,7 +40,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private Thread reader, diagnosticsReader;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout content, nav;
-    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, bluetoothEventDebug, lightPreview, lightValue;
+    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, bluetoothEventDebug, lightValue;
+    private View lightPreview;
     private String lastBluetoothEvent="No Bluetooth key events received yet.";
     private int selectedLightColor=Color.rgb(0,64,255);
     private StickPadView leftStickView, rightStickView;
