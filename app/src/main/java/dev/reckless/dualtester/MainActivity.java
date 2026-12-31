@@ -33,7 +33,10 @@ public class MainActivity extends Activity {
     private LinearLayout content, nav;
     private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, lightValue, motionTelemetry, touchTelemetry, batteryTelemetry, headsetTelemetry;
     private View lightPreview;
-    private int selectedLightColor=Color.rgb(0,64,255);\n    private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;\n    private boolean selectedMicMuted=false;\n    private DualSenseUsbProtocol.Snapshot latestSnapshot;
+    private int selectedLightColor=Color.rgb(0,64,255);
+    private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;
+    private boolean selectedMicMuted=false;
+    private DualSenseUsbProtocol.Snapshot latestSnapshot;
     private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
