@@ -195,7 +195,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void buildHome(){
         heading("OVERVIEW","Your DualSense controller workspace");
-        dashboardSummary=card(content,"No controller connected\\nConnect over USB or Bluetooth to begin testing.",0xFFFFFFFF);
+        dashboardSummary=card(content,"No controller connected\nConnect over USB or Bluetooth to begin testing.",0xFFFFFFFF);
         section("CONNECTION");
         actionButton(content,"CONNECT VIA USB",()->findController());
         secondaryActionButton(content,"PAIR BLUETOOTH CONTROLLER",()->openBluetoothSettings());
@@ -239,15 +239,15 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(box,lp);
     }
     private String stickValuesText(){
-        return String.format(Locale.US,"LEFT     X %3d     Y %3d\\nRIGHT  X %3d     Y %3d",currentLx,currentLy,currentRx,currentRy);
+        return String.format(Locale.US,"LEFT     X %3d     Y %3d\nRIGHT  X %3d     Y %3d",currentLx,currentLy,currentRx,currentRy);
     }
     private String driftText(){
-        return String.format(Locale.US,"LEFT   X %+.3f   Y %+.3f\\nRIGHT X %+.3f   Y %+.3f\\n\\nCenter reference: 128 / 128",
+        return String.format(Locale.US,"LEFT   X %+.3f   Y %+.3f\nRIGHT X %+.3f   Y %+.3f\n\nCenter reference: 128 / 128",
             (currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0);
     }
     private String sampleText(){
-        if(samples==0)return "Samples collected: 0\\nMove a stick to begin collecting input.";
-        return String.format(Locale.US,"Samples collected: %d\\nLEFT average   X %.1f   Y %.1f\\nRIGHT average X %.1f   Y %.1f",
+        if(samples==0)return "Samples collected: 0\nMove a stick to begin collecting input.";
+        return String.format(Locale.US,"Samples collected: %d\nLEFT average   X %.1f   Y %.1f\nRIGHT average X %.1f   Y %.1f",
             samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples);
     }
     private void refreshStickScreen(){
@@ -262,7 +262,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
         section("TRIGGER RESPONSE");
-        triggers=card(content,String.format(Locale.US,"L2  %3d / 255\\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
+        triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST CHECKLIST");
         infoCard("FACE BUTTONS","Test Cross, Circle, Square and Triangle individually, then hold two or more together.");
         infoCard("SHOULDERS & TRIGGERS","Test L1 / R1 and squeeze L2 / R2 gradually. Trigger values should rise smoothly.");
@@ -273,9 +273,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void buildDiagnostics(){
         heading("DIAGNOSTICS","Connection health and controller data");
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
-        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH INPUT ACTIVE\\nLive gamepad input is available. USB-only feature reports are not available in this connection mode.":"Connect a controller to view connection diagnostics.",0xFFFFFFFF);
+        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH INPUT ACTIVE\nLive gamepad input is available. USB-only feature reports are not available in this connection mode.":"Connect a controller to view connection diagnostics.",0xFFFFFFFF);
         section("USB INPUT REPORT");
-        raw=card(content,bluetoothConnected()?"RAW USB REPORT NOT AVAILABLE\\nThe current connection uses Android Bluetooth gamepad events.":"No USB input report received yet.",0xFF9AA8B7);
+        raw=card(content,bluetoothConnected()?"RAW USB REPORT NOT AVAILABLE\nThe current connection uses Android Bluetooth gamepad events.":"No USB input report received yet.",0xFF9AA8B7);
         raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         section("CAPABILITY NOTES");
         infoCard("LIVE INPUT","Analog sticks, buttons and triggers are tested over USB and supported Bluetooth gamepad connections.");
@@ -397,9 +397,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((Math.max(-1f,Math.min(1f,v))+1f)*127.5f)));}
     private float readStickAxis(MotionEvent e,int preferred,int fallback){
         InputDevice d=e.getDevice();
-        InputDevice.MotionRange range=d==null?null:d.getMotionRange(preferred,InputDevice.SOURCE_JOYSTICK);
+        InputDevice.MotionRange range=d==null?null:d.getMotionRange(preferred,e.getSource());
         int axis=preferred;
-        if(range==null){axis=fallback;range=d==null?null:d.getMotionRange(axis,InputDevice.SOURCE_JOYSTICK);}
+        if(range==null){axis=fallback;range=d==null?null:d.getMotionRange(axis,e.getSource());}
         float value=e.getAxisValue(axis);
         if(range==null)return value;
         float max=Math.max(Math.abs(range.getMin()),Math.abs(range.getMax()));
@@ -440,8 +440,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
-        if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nBluetooth axes reported by Android.",(currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0));
-        if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
 
         int hatX=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X));
         int hatY=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
@@ -765,8 +763,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
         if(buttons!=null)buttons.setText(currentButtonText);
-        if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nRelease the sticks to inspect their resting position.",(lx-128)/127.0,(ly-128)/127.0,(rx-128)/127.0,(ry-128)/127.0));
-        if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
         if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("Report length: "+b.length+" bytes\n"+hex.toString().trim());}
         updateDashboard();
     }
