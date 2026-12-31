@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
 import android.os.*;
 import android.graphics.Typeface;
+import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
@@ -33,13 +34,15 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private View rootView;
     private volatile UsbDeviceConnection connection;
     private UsbDevice connectedUsbDevice;
-    private UsbEndpoint inputEndpoint;
+    private UsbEndpoint inputEndpoint, outputEndpoint;
     private UsbInterface claimedInterface;
     private volatile boolean reading;
     private Thread reader, diagnosticsReader;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout content, nav;
-    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout;
+    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, bluetoothEventDebug, lightPreview, lightValue;
+    private String lastBluetoothEvent="No Bluetooth key events received yet.";
+    private int selectedLightColor=Color.rgb(0,64,255);
     private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
@@ -262,6 +265,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void buildButtons(){
         heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
+        if(bluetoothConnected()){
+            section("BLUETOOTH INPUT EVENT INSPECTOR");
+            bluetoothEventDebug=card(content,lastBluetoothEvent,0xFF9AA8B7);
+        }else bluetoothEventDebug=null;
         section("TRIGGER RESPONSE");
         triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST CHECKLIST");
@@ -301,12 +308,66 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         Switch rawSwitch=new Switch(this);rawSwitch.setChecked(showRaw);option.addView(rawSwitch);
         rawSwitch.setOnCheckedChangeListener((v,checked)->{showRaw=checked;if(raw!=null)raw.setVisibility(checked?View.VISIBLE:View.GONE);});
         addCard(option);
+        section("CONTROLLER LIGHTING");
+        buildLightingControls();
         section("DATA");
         secondaryActionButton(content,"RESET STICK SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
         section("ABOUT DUALTESTER");
         infoCard("SUPPORTED CONTROLLERS","Sony DualSense and DualSense Edge. USB uses the controller's HID input interface; Bluetooth uses Android's gamepad input framework.");
         infoCard("PRIVACY","The app does not request microphone recording permission and does not record audio. Android may display its own USB-device audio warning when granting access.");
         infoCard("LIMITATIONS","Bluetooth diagnostics depend on the axes and buttons Android exposes. USB feature-report availability depends on the controller, firmware and Android USB access.");
+    }
+
+    private void buildLightingControls(){
+        TextView note=text("Change the DualSense light bar color. Android's standard Bluetooth gamepad API cannot send the controller's raw HID output reports, so lighting control is currently available over USB only.",11,0xFF9AA8B7,false);
+        note.setPadding(0,0,0,dp(10));content.addView(note);
+        lightPreview=new View(this);
+        lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
+        LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(-1,dp(42));previewParams.bottomMargin=dp(8);content.addView(lightPreview,previewParams);
+        lightValue=text(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)),12,0xFFEAF0F4,true);
+        content.addView(lightValue);
+        addColorPreset("BLUE  ·  DEFAULT",0,64,255);
+        addColorPreset("RED",255,0,0);
+        addColorPreset("GREEN",0,255,80);
+        addColorPreset("PURPLE",160,32,255);
+        addColorPreset("WHITE",255,255,255);
+        addColorPreset("ORANGE",255,96,0);
+        actionButton(content,"APPLY LIGHT BAR COLOR",()->applyControllerLightColor());
+        secondaryActionButton(content,"RESET DEFAULT BLUE",()->{selectedLightColor=Color.rgb(0,64,255);refreshLightPreview();applyControllerLightColor();});
+    }
+    private void addColorPreset(String label,int r,int g,int b){
+        secondaryActionButton(content,label,()->{selectedLightColor=Color.rgb(r,g,b);refreshLightPreview();});
+    }
+    private void refreshLightPreview(){
+        if(lightPreview!=null)lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
+        if(lightValue!=null)lightValue.setText(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)));
+    }
+    private void applyControllerLightColor(){
+        if(connection==null){setStatus(bluetoothConnected()?"Light bar control is not available over Android Bluetooth gamepad mode. Connect by USB to change the controller lighting.":"Connect the controller by USB before applying a light color.");return;}
+        final UsbDeviceConnection active=connection;
+        final UsbEndpoint endpoint=outputEndpoint;
+        final int intf=diagnosticsInterfaceId;
+        final int color=selectedLightColor;
+        setStatus("Sending light bar color over USB…");
+        new Thread(()->{
+            byte[] report=new byte[48];
+            report[0]=0x02;
+            report[2]=0x04;
+            report[45]=(byte)Color.red(color);
+            report[46]=(byte)Color.green(color);
+            report[47]=(byte)Color.blue(color);
+            int sent=-1;
+            try{
+                if(endpoint!=null)sent=active.bulkTransfer(endpoint,report,report.length,1000);
+                if(sent<0)sent=active.controlTransfer(0x21,0x09,0x0202,intf,report,report.length,1000);
+            }catch(Exception ignored){}
+            final int result=sent;
+            ui.post(()->{
+                if(connection!=active)return;
+                if(result>=0)setStatus("Light bar color command sent over USB. Check the controller.");
+                else setStatus("The controller did not accept the USB lighting command. The HID output endpoint may be unavailable.");
+            });
+        },"DualSense-Light-Output").start();
     }
 
     private void showDrawer(){
@@ -520,6 +581,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return super.dispatchGenericMotionEvent(event);
     }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(isDualSenseInput(event.getDevice())&&connection==null){
+            lastBluetoothEvent=String.format(Locale.US,"%s  ·  %s (%d)\nScan code: %d  ·  Source: 0x%X  ·  Device: %s",
+                    event.getAction()==KeyEvent.ACTION_DOWN?"KEY DOWN":"KEY UP",
+                    KeyEvent.keyCodeToString(event.getKeyCode()),event.getKeyCode(),event.getScanCode(),
+                    event.getSource(),event.getDevice().getName());
+            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent);
+        }
         if(event.getAction()==KeyEvent.ACTION_DOWN&&handleBluetoothKey(event,true))return true;
         if(event.getAction()==KeyEvent.ACTION_UP&&handleBluetoothKey(event,false))return true;
         return super.dispatchKeyEvent(event);
@@ -712,19 +780,19 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean openDevice(UsbDevice d,UsbDeviceConnection c){
         closeController();
         UsbInterface chosen=null;
-        UsbEndpoint in=null;
+        UsbEndpoint in=null, out=null;
         for(int i=0;i<d.getInterfaceCount();i++){
             UsbInterface it=d.getInterface(i);
             if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;
             for(int e=0;e<it.getEndpointCount();e++){
                 UsbEndpoint ep=it.getEndpoint(e);
                 if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
-                    chosen=it;
-                    in=ep;
-                    break;
+                    chosen=it;in=ep;
+                }else if(ep.getDirection()==UsbConstants.USB_DIR_OUT&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
+                    out=ep;
                 }
             }
-            if(chosen!=null)break;
+            if(chosen!=null&&in!=null)break;
         }
         if(chosen==null||in==null){
             c.close();
@@ -740,6 +808,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         connectedUsbDevice=d;
         claimedInterface=chosen;
         inputEndpoint=in;
+        outputEndpoint=out;
         diagnosticsInterfaceId=chosen.getId();
         diagnosticsEdge=d.getProductId()==DUALSENSE_EDGE;
         String name=d.getProductName();
@@ -810,7 +879,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         java.util.Arrays.fill(bluetoothMotionButtons,false);
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
-        connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
+        connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
     @Override protected void onDestroy(){closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);super.onDestroy();}
 }
