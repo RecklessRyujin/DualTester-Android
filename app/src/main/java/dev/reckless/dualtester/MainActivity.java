@@ -51,6 +51,16 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private final String[] buttonNames={"D-pad Up","D-pad Right","D-pad Down","D-pad Left","Square","Cross","Circle","Triangle","L1","R1","L2","R2","Create","Options","L3","R3","PS","Touchpad","Mute"};
     private final BroadcastReceiver permissionReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
+            if(UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())){
+                UsbDevice detached;
+                if(Build.VERSION.SDK_INT>=33)detached=i.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class);
+                else detached=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                if(connection!=null&&detached!=null&&detached.getDeviceName().equals(connection.getSerial())){
+                    closeController();
+                    setStatus("●  DISCONNECTED  ·  USB controller unplugged.");
+                }
+                return;
+            }
             if(!ACTION_USB_PERMISSION_RESULT.equals(i.getAction()))return;
             UsbDevice d;
             if(Build.VERSION.SDK_INT>=33)d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class);
@@ -85,6 +95,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
         if(inputManager!=null) inputManager.registerInputDeviceListener(this,ui);
         IntentFilter filter=new IntentFilter(ACTION_USB_PERMISSION_RESULT);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if(Build.VERSION.SDK_INT>=33) registerReceiver(permissionReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(permissionReceiver,filter);
         buildShell();
@@ -432,7 +443,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             case KeyEvent.KEYCODE_BUTTON_X:return 4;case KeyEvent.KEYCODE_BUTTON_A:return 5;case KeyEvent.KEYCODE_BUTTON_B:return 6;case KeyEvent.KEYCODE_BUTTON_Y:return 7;
             case KeyEvent.KEYCODE_BUTTON_L1:return 8;case KeyEvent.KEYCODE_BUTTON_R1:return 9;case KeyEvent.KEYCODE_BUTTON_L2:return 10;case KeyEvent.KEYCODE_BUTTON_R2:return 11;
             case KeyEvent.KEYCODE_BUTTON_SELECT:return 12;case KeyEvent.KEYCODE_BUTTON_START:return 13;case KeyEvent.KEYCODE_BUTTON_THUMBL:return 14;case KeyEvent.KEYCODE_BUTTON_THUMBR:return 15;
-            case KeyEvent.KEYCODE_BUTTON_MODE:return 16;case KeyEvent.KEYCODE_BUTTON_1:return 17;default:return -1;
+            case KeyEvent.KEYCODE_BUTTON_MODE:return 16;case KeyEvent.KEYCODE_BUTTON_1:return 17;
+            case KeyEvent.KEYCODE_BUTTON_2:return 18;default:return -1;
         }
     }
     private boolean handleBluetoothKey(KeyEvent e,boolean down){
@@ -460,6 +472,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             java.util.Arrays.fill(bluetoothKeyButtons,false);
             java.util.Arrays.fill(bluetoothMotionButtons,false);
             currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
+            if(connection==null){
+                if(model!=null)model.setText("NO CONTROLLER");
+                setStatus("●  DISCONNECTED  ·  No active USB or Bluetooth controller session.");
+            }
             scanBluetoothController();renderBluetoothButtons();refreshDiagnostics();updateDashboard();
         }
     }
