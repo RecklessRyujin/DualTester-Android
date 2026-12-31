@@ -129,6 +129,10 @@ public final class DualSenseDiagnostics {
                     long lx=u32(usage,base+199),ly=u32(usage,base+205),rx=u32(usage,base+236),ry=u32(usage,base+242);
                     out.append("Left stick X / Y cycles: ").append(lx).append(" / ").append(ly).append('\n');
                     out.append("Right stick X / Y cycles: ").append(rx).append(" / ").append(ry).append('\n');
+                    out.append("Stick click counts L3 / R3: ").append(u32(usage,base+211)).append(" / ").append(u32(usage,base+248)).append('\n');
+                    out.append("Fn left / right counts: ").append(u32(usage,base+215)).append(" / ").append(u32(usage,base+252)).append('\n');
+                    double wear=Math.max(Math.max(lx/2000000.0,ly/2000000.0),Math.max(rx/2000000.0,ry/2000000.0));
+                    out.append(String.format(Locale.US,"Highest stick axis rated-cycle usage: %.2f%%\n",wear*100.0));
                 }else out.append("Stick wear counters unavailable in this usage response.\n");
             }
 
