@@ -567,7 +567,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             if(attempt<8){
                 setStatus("USB access granted. Retrying controller interface…");
                 final int next=attempt+1;
-                ui.postDelayed(()->openDeviceAfterPermission(d,next),300);
+                ui.postDelayed(()->openDeviceAfterPermission(targetDevice,next),300);
             }
         }
     }
