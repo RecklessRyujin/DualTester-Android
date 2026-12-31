@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private boolean selectedMicMuted=false;
     private DualSenseUsbProtocol.Snapshot latestSnapshot;
     private volatile DualSenseUsbProtocol.Calibration motionCalibration;
-    private StickPadView leftStickView, rightStickView;
+    private StickPadView leftStickView, rightStickView;\n    private DualSenseControllerView controllerView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
@@ -256,6 +256,11 @@ public class MainActivity extends Activity {
 
     private void buildButtons(){
         heading("BUTTON TESTER","Check every control and analog trigger");
+        section("LIVE CONTROLLER MAP");
+        controllerView=new DualSenseControllerView(this);
+        controllerView.setBackground(rounded(0xFF111A23,0xFF2B3B48,dp(14)));
+        LinearLayout.LayoutParams mapParams=new LinearLayout.LayoutParams(-1,dp(205));mapParams.bottomMargin=dp(10);content.addView(controllerView,mapParams);
+        if(latestSnapshot!=null)controllerView.setButtons(latestSnapshot.buttons);
         buttons=card(content,currentButtonText,0xFFFFFFFF);
         section("TRIGGER RESPONSE");
         triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
@@ -614,7 +619,7 @@ public class MainActivity extends Activity {
     private void findController(){
         UsbDevice d=findConnectedDualSense();
         if(d==null){
-            setStatus("●  DISCONNECTED\\nNo DualSense found. Connect the controller using a USB-C data cable or OTG adapter.");
+            setStatus("●  DISCONNECTED\nNo DualSense found. Connect the controller using a USB-C data cable or OTG adapter.");
             updateDashboard();
             return;
         }
@@ -753,7 +758,7 @@ public class MainActivity extends Activity {
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
-        if(buttons!=null)buttons.setText(currentButtonText);
+        if(buttons!=null)buttons.setText(currentButtonText);\n        if(controllerView!=null)controllerView.setButtons(snapshot.buttons);
         if(batteryTelemetry!=null)batteryTelemetry.setText(snapshot.batteryText());
         if(headsetTelemetry!=null)headsetTelemetry.setText(snapshot.headsetText());
         if(motionTelemetry!=null)motionTelemetry.setText(snapshot.motionText());
