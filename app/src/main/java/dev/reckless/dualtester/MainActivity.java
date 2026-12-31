@@ -4,6 +4,12 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.*;
 import android.hardware.usb.*;
+import android.hardware.input.InputManager;
+import android.view.InputDevice;
+import android.view.MotionEvent;
+import android.view.KeyEvent;
+import android.graphics.drawable.ColorDrawable;
+import android.provider.Settings;
 import android.os.*;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -12,10 +18,15 @@ import android.widget.*;
 import java.util.HashMap;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final int SONY=0x054C, DUALSENSE=0x0CE6, DUALSENSE_EDGE=0x0DF2;
     private static final String ACTION_USB_PERMISSION="dev.reckless.dualtester.USB_PERMISSION";
     private UsbManager usbManager;
+    private InputManager inputManager;
+    private int bluetoothDeviceId=-1;
+    private boolean bluetoothMode=false;
+    private PopupWindow drawer;
+    private View rootView;
     private UsbDeviceConnection connection;
     private UsbEndpoint inputEndpoint;
     private UsbInterface claimedInterface;
@@ -46,6 +57,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xFF10151C);
         getWindow().setNavigationBarColor(0xFF10151C);
         usbManager=(UsbManager)getSystemService(USB_SERVICE);
+        inputManager=(InputManager)getSystemService(INPUT_SERVICE);
+        if(inputManager!=null) inputManager.registerInputDeviceListener(this,ui);
         IntentFilter filter=new IntentFilter(ACTION_USB_PERMISSION);
         if(Build.VERSION.SDK_INT>=33) registerReceiver(permissionReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(permissionReceiver,filter);
@@ -59,6 +72,7 @@ public class MainActivity extends Activity {
         LinearLayout header=new LinearLayout(this); header.setOrientation(1); header.setPadding(dp(20),dp(14),dp(20),dp(12));
         TextView brand=text("DUALTESTER",24,0xFFFFFFFF,true); header.addView(brand);
         TextView sub=text("CONTROLLER LAB  /  ANDROID",10,0xFF8FA0B1,true); header.addView(sub);
+        Button menu=new Button(this); menu.setText("☰  NAVIGATION"); menu.setTextSize(11); menu.setAllCaps(false); menu.setTextColor(0xFFFFFFFF); menu.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202B36)); LinearLayout.LayoutParams menuLp=new LinearLayout.LayoutParams(-1,dp(42)); menuLp.topMargin=dp(10); header.addView(menu,menuLp); menu.setOnClickListener(v->showDrawer());
         status=card(header,"●  DISCONNECTED\nConnect a DualSense controller over USB.",0xFFFFC46B);
         model=text("NO CONTROLLER",12,0xFF9AA8B7,true); model.setPadding(0,dp(8),0,0); header.addView(model);
         root.addView(header);
@@ -68,7 +82,7 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true);
         content=new LinearLayout(this); content.setOrientation(1); content.setPadding(dp(18),dp(16),dp(18),dp(30)); scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        setContentView(root);
+        setContentView(root); rootView=root;
     }
 
     private void showTab(int index){
@@ -80,7 +94,8 @@ public class MainActivity extends Activity {
     private void buildHome(){
         heading("OVERVIEW","Your controller at a glance");
         dashboardSummary=card(content,"Waiting for controller connection.",0xFFFFFFFF);
-        actionButton(content,"CONNECT CONTROLLER",()->findController());
+        actionButton(content,"CONNECT VIA USB",()->findController());
+        actionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
         actionButton(content,"DISCONNECT",()->closeController());
         section("QUICK TESTS");
         infoCard("ANALOG STICKS","Open Sticks to inspect live axes and resting positions.");
@@ -124,15 +139,114 @@ public class MainActivity extends Activity {
 
     private void buildSettings(){
         heading("SETTINGS","Connection and display preferences");
-        actionButton(content,"CONNECT CONTROLLER",()->findController());
+        actionButton(content,"CONNECT VIA USB",()->findController());
+        actionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
         actionButton(content,"DISCONNECT CONTROLLER",()->closeController());
         section("DISPLAY");
         Switch rawSwitch=new Switch(this); rawSwitch.setText("Show raw USB report"); rawSwitch.setTextColor(0xFFFFFFFF); rawSwitch.setChecked(showRaw); content.addView(rawSwitch); rawSwitch.setOnCheckedChangeListener((v,checked)->{showRaw=checked;if(raw!=null)raw.setVisibility(checked?View.VISIBLE:View.GONE);});
         section("ABOUT");
         infoCard("DUALTESTER ANDROID","Native Android USB controller tester. Designed for Sony DualSense and DualSense Edge controllers.");
-        infoCard("SUPPORTED CONNECTION","USB wired connection. Wireless Bluetooth testing is not currently implemented.");
-        infoCard("LIMITATIONS","Adaptive trigger effect control, haptic output tests, gyro/accelerometer visualization, touchpad gesture visualization, battery telemetry, and Bluetooth mode are not yet implemented. These require separate output/report handling and are not claimed as supported.");
+        infoCard("SUPPORTED CONNECTION","USB HID and Android Bluetooth gamepad input. Bluetooth pairing is completed in Android Settings; reconnect here after pairing.");
+        infoCard("BLUETOOTH LIMITATIONS","Bluetooth mode reads the controller inputs exposed by Android's gamepad framework. Raw Bluetooth HID reports, lifetime feature reports, touch contacts, gyro telemetry, adaptive-trigger output, and haptics are not exposed through this generic input path.");
     }
+
+    private void showDrawer(){
+        if(drawer!=null&&drawer.isShowing()){drawer.dismiss();return;}
+        LinearLayout panel=new LinearLayout(this); panel.setOrientation(1); panel.setPadding(dp(18),dp(24),dp(14),dp(18)); panel.setBackgroundColor(0xFF151D26);
+        TextView brand=text("DUALTESTER",22,0xFFFFFFFF,true); panel.addView(brand);
+        TextView sub=text("CONTROLLER LAB",11,0xFF1AAE66,true); sub.setPadding(0,dp(3),0,dp(22)); panel.addView(sub);
+        for(int i=0;i<tabNames.length;i++){final int tab=i;Button b=new Button(this);b.setText(tabNames[i]);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setAllCaps(false);b.setTextSize(13);b.setTextColor(0xFFE1E7ED);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF202B36));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(7);panel.addView(b,lp);b.setOnClickListener(v->{drawer.dismiss();showTab(tab);});}
+        View spacer=new View(this);panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        actionButton(panel,"PAIR / CONNECT BLUETOOTH",()->{drawer.dismiss();openBluetoothSettings();});
+        TextView foot=text("USB + BLUETOOTH INPUT",10,0xFF8FA0B1,true);foot.setPadding(0,dp(14),0,0);panel.addView(foot);
+        drawer=new PopupWindow(panel,dp(290),-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF151D26));drawer.setOutsideTouchable(true);drawer.setElevation(dp(18));drawer.showAtLocation(rootView,Gravity.START,0,0);
+    }
+
+    private void openBluetoothSettings(){
+        try{
+            startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            setStatus("BLUETOOTH PAIRING\nPair your DualSense in Android Bluetooth settings, then return here.");
+        }catch(Exception e){setStatus("Bluetooth settings are unavailable on this device.");}
+    }
+
+    private void scanBluetoothController(){
+        if(inputManager==null||connection!=null)return;
+        for(int id:inputManager.getInputDeviceIds()){
+            InputDevice d=inputManager.getInputDevice(id);
+            if(d!=null&&d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE)&&!d.isVirtual()){
+                bluetoothDeviceId=id;bluetoothMode=true;
+                String name=d.getName()==null?"DualSense":d.getName();
+                model.setText(name+"  ·  BLUETOOTH / ANDROID GAMEPAD");
+                setStatus("●  BLUETOOTH CONNECTED\nAndroid gamepad input is active.");
+                updateDashboard();return;
+            }
+        }
+        if(bluetoothMode&&bluetoothDeviceId>=0){
+            bluetoothMode=false;bluetoothDeviceId=-1;
+            if(connection==null){model.setText("NO CONTROLLER");setStatus("●  DISCONNECTED\nNo active controller session.");}
+            updateDashboard();
+        }
+    }
+
+    private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((v+1f)*127.5f)));}
+    private int triggerByte(float v){return Math.max(0,Math.min(255,Math.round(v*255f)));}
+    private void updateBluetoothMotion(MotionEvent e){
+        int x=axisByte(e.getAxisValue(MotionEvent.AXIS_X));
+        int y=axisByte(e.getAxisValue(MotionEvent.AXIS_Y));
+        float rx=e.getAxisValue(MotionEvent.AXIS_Z), ry=e.getAxisValue(MotionEvent.AXIS_RZ);
+        if(Math.abs(rx)<0.001f)rx=e.getAxisValue(MotionEvent.AXIS_RX);
+        if(Math.abs(ry)<0.001f)ry=e.getAxisValue(MotionEvent.AXIS_RY);
+        int rightX=axisByte(rx),rightY=axisByte(ry);
+        float lt=e.getAxisValue(MotionEvent.AXIS_LTRIGGER),rt=e.getAxisValue(MotionEvent.AXIS_RTRIGGER);
+        if(lt<=0)lt=e.getAxisValue(MotionEvent.AXIS_BRAKE);
+        if(rt<=0)rt=e.getAxisValue(MotionEvent.AXIS_GAS);
+        int l2=triggerByte(lt),r2=triggerByte(rt);
+        samples++;sumLx+=x;sumLy+=y;sumRx+=rightX;sumRy+=rightY;
+        if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",x,y,rightX,rightY));
+        if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
+        if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nBluetooth axes reported by Android.",(x-128)/127.0,(y-128)/127.0,(rightX-128)/127.0,(rightY-128)/127.0));
+        if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
+        int hatX=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_X)),hatY=Math.round(e.getAxisValue(MotionEvent.AXIS_HAT_Y));
+        StringBuilder p=new StringBuilder();
+        if(hatY<0)p.append("D-pad Up  ·  ");if(hatX>0)p.append("D-pad Right  ·  ");if(hatY>0)p.append("D-pad Down  ·  ");if(hatX<0)p.append("D-pad Left  ·  ");
+        int state=e.getButtonState();
+        if((state&MotionEvent.BUTTON_PRIMARY)!=0)p.append("Cross  ·  ");
+        if((state&MotionEvent.BUTTON_SECONDARY)!=0)p.append("Circle  ·  ");
+        if((state&MotionEvent.BUTTON_TERTIARY)!=0)p.append("Square  ·  ");
+        if((state&MotionEvent.BUTTON_BACK)!=0)p.append("Options  ·  ");
+        if(buttons!=null)buttons.setText(p.length()==0?"Move sticks or press controller buttons.\nAndroid will report supported gamepad controls here.":p.substring(0,p.length()-4));
+        updateDashboard();
+    }
+
+    private int buttonIndex(int key){
+        switch(key){
+            case KeyEvent.KEYCODE_DPAD_UP:return 0;case KeyEvent.KEYCODE_DPAD_RIGHT:return 1;case KeyEvent.KEYCODE_DPAD_DOWN:return 2;case KeyEvent.KEYCODE_DPAD_LEFT:return 3;
+            case KeyEvent.KEYCODE_BUTTON_X:return 4;case KeyEvent.KEYCODE_BUTTON_A:return 5;case KeyEvent.KEYCODE_BUTTON_B:return 6;case KeyEvent.KEYCODE_BUTTON_Y:return 7;
+            case KeyEvent.KEYCODE_BUTTON_L1:return 8;case KeyEvent.KEYCODE_BUTTON_R1:return 9;case KeyEvent.KEYCODE_BUTTON_L2:return 10;case KeyEvent.KEYCODE_BUTTON_R2:return 11;
+            case KeyEvent.KEYCODE_BUTTON_SELECT:return 12;case KeyEvent.KEYCODE_BUTTON_START:return 13;case KeyEvent.KEYCODE_BUTTON_THUMBL:return 14;case KeyEvent.KEYCODE_BUTTON_THUMBR:return 15;
+            case KeyEvent.KEYCODE_BUTTON_MODE:return 16;case KeyEvent.KEYCODE_BUTTON_1:return 17;default:return -1;
+        }
+    }
+    private boolean handleBluetoothKey(KeyEvent e,boolean down){
+        if(!bluetoothMode||e.getDeviceId()!=bluetoothDeviceId)return false;
+        int index=buttonIndex(e.getKeyCode());if(index<0)return false;
+        if(buttons!=null)buttons.setText((down?"PRESSED: ":"RELEASED: ")+buttonNames[index]);
+        return true;
+    }
+    @Override public boolean onGenericMotionEvent(MotionEvent event){
+        if(event.getAction()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&event.getDevice().getVendorId()==SONY&&
+                (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
+            if(bluetoothDeviceId!=event.getDeviceId())scanBluetoothController();
+            if(bluetoothDeviceId==event.getDeviceId()){bluetoothMode=true;updateBluetoothMotion(event);return true;}
+        }
+        return super.onGenericMotionEvent(event);
+    }
+    @Override public boolean onKeyDown(int keyCode,KeyEvent event){return handleBluetoothKey(event,true)||super.onKeyDown(keyCode,event);}
+    @Override public boolean onKeyUp(int keyCode,KeyEvent event){return handleBluetoothKey(event,false)||super.onKeyUp(keyCode,event);}
+    @Override public void onInputDeviceAdded(int deviceId){scanBluetoothController();}
+    @Override public void onInputDeviceChanged(int deviceId){scanBluetoothController();}
+    @Override public void onInputDeviceRemoved(int deviceId){if(deviceId==bluetoothDeviceId){bluetoothDeviceId=-1;bluetoothMode=false;scanBluetoothController();}}
+    @Override protected void onResume(){super.onResume();scanBluetoothController();}
 
     private void heading(String title,String subtitle){TextView t=text(title,22,0xFFFFFFFF,true);content.addView(t);TextView s=text(subtitle,13,0xFF9AA8B7,false);s.setPadding(0,dp(4),0,dp(14));content.addView(s);}
     private void section(String s){TextView t=text(s,11,0xFF1AAE66,true);t.setPadding(0,dp(17),0,dp(6));content.addView(t);}
@@ -189,8 +303,9 @@ public class MainActivity extends Activity {
     private void setStatus(String s){if(status!=null)status.setText(s);}
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
+        bluetoothMode=false;bluetoothDeviceId=-1;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;claimedInterface=null;inputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
-    @Override protected void onDestroy(){closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}if(inputManager!=null)inputManager.unregisterInputDeviceListener(this);super.onDestroy();}
 }
