@@ -511,6 +511,18 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return true;
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
+        if(event.getDevice()!=null&&isDualSenseInput(event.getDevice())){
+            int source=event.getSource(),action=event.getActionMasked();
+            if((source&InputDevice.SOURCE_MOUSE)==InputDevice.SOURCE_MOUSE &&
+                    (action==MotionEvent.ACTION_BUTTON_PRESS||action==MotionEvent.ACTION_BUTTON_RELEASE) &&
+                    event.getActionButton()==MotionEvent.BUTTON_PRIMARY){
+                if(bluetoothDeviceId!=event.getDeviceId()){bluetoothDeviceId=event.getDeviceId();bluetoothMode=true;if(sessionStartedAt==0L)beginSession();}
+                boolean down=action==MotionEvent.ACTION_BUTTON_PRESS;
+                boolean changed=bluetoothKeyButtons[17]!=down;bluetoothKeyButtons[17]=down;
+                if(changed)recordButtonTransitions(combinedBluetoothButtons());
+                renderBluetoothButtons();refreshSessionStats();return true;
+            }
+        }
         if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             if(bluetoothDeviceId!=event.getDeviceId())scanBluetoothController();
@@ -763,7 +775,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         long hours=elapsed/3600,minutes=(elapsed%3600)/60,seconds=elapsed%60;
         StringBuilder out=new StringBuilder();
         out.append(String.format(Locale.US,"SESSION RUNTIME   %02d:%02d:%02d",hours,minutes,seconds));
-        out.append(String.format(Locale.US,"\nINPUT EVENTS   %,d\nBUTTON PRESS EVENTS   %,d\n\nBUTTON PRESS COUNTS",sessionInputReports,sessionPressEvents));
+        out.append(String.format(Locale.US,"\nINPUT SAMPLES   %,d\nBUTTON PRESS EVENTS   %,d\n\nBUTTON PRESS COUNTS",sessionInputReports,sessionPressEvents));
         for(int i=0;i<buttonNames.length;i++)out.append(String.format(Locale.US,"\n%-12s %,d",buttonNames[i],sessionButtonPresses[i]));
         return out.toString();
     }
