@@ -18,11 +18,13 @@ A native Android USB-host port of [DualTester](https://github.com/ultradense/dua
 - Raw USB HID input report viewer.
 - Controller firmware, factory/module details, battery sensor readings and lifetime usage feature-report reader, including button and stick-use counters when firmware exposes them.
 - USB HID output controls for light bar RGB, steady/breathe/blink/rainbow effects, player LED patterns and brightness, mute LED/microphone state, and adaptive-trigger reset.
-- Analog stick centering and sample-average checks.
+- Analog stick center calibration, measured resting-noise analysis, adjustable radial software deadzone, full-range calibration and saved per-device settings. The calibrated deadzone is visualized on the live stick plots.
+- Live controller overview, USB report-rate/loss/jitter monitoring, session button counters and usage heatmap.
+- Copy or export a JSON controller report with current input, calibration, counters and controller diagnostics.
 
 ## Compatibility notes
 
-The app supports Sony USB vendor ID 054C and DualSense product IDs 0CE6 (DualSense) and 0DF2 (DualSense Edge). Some diagnostics and output features are firmware-dependent. Android USB host implementations and USB-C adapters can also differ; a command being accepted by the USB endpoint does not guarantee every firmware exposes the corresponding feature.
+The app supports Sony USB vendor ID 054C and DualSense product IDs 0CE6 (DualSense) and 0DF2 (DualSense Edge). Stick calibration changes the values displayed by this app only; it does not rewrite the DualSense's internal hardware deadzone or change stick behavior in other games. Some diagnostics and output features are firmware-dependent. Android USB host implementations and USB-C adapters can also differ; a command being accepted by the USB endpoint does not guarantee every firmware exposes the corresponding feature.
 
 The port uses native Android Java and the public USB Host API. It does not use WebHID or a browser wrapper.
 
