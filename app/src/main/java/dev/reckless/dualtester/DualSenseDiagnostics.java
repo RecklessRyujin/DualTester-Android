@@ -145,6 +145,28 @@ public final class DualSenseDiagnostics {
                 }
             }
 
+            if(complete && firmware!=null && firmware.length>=60
+                    && (u16(firmware,20)==2 || u16(firmware,20)==3)
+                    && u32(firmware,24)>=777 && u32(firmware,28)>=65655){
+                out.append("\nFACTORY DEVICE DETAILS\n");
+                String serial=ascii(command(connection,interfaceId,1,19,1),0,32);
+                if(!serial.isEmpty()){
+                    out.append("Controller serial: ").append(serial).append(System.lineSeparator());
+                    if(serial.length()>=6){
+                        String color=serial.substring(4,6);
+                        out.append("Factory color: ").append(color).append(" / ").append(colorName(color)).append(System.lineSeparator());
+                    }
+                }
+                String battery=ascii(command(connection,interfaceId,1,24,1),0,32);
+                String leftVcm=ascii(command(connection,interfaceId,1,26,1),0,32);
+                String rightVcm=ascii(command(connection,interfaceId,1,28,1),0,32);
+                String pcba=ascii(command(connection,interfaceId,1,17,1),0,24);
+                if(!battery.isEmpty())out.append("Battery module: ").append(battery).append(System.lineSeparator());
+                if(!leftVcm.isEmpty())out.append("Left haptic motor: ").append(leftVcm).append(System.lineSeparator());
+                if(!rightVcm.isEmpty())out.append("Right haptic motor: ").append(rightVcm).append(System.lineSeparator());
+                if(!pcba.isEmpty())out.append("PCBA: ").append(new StringBuilder(pcba).reverse()).append(System.lineSeparator());
+            }
+
             byte[] uid=command(connection,interfaceId,1,9,1);
             if(uid!=null&&uid.length>=9&&uid[0]==0){
                 out.append("\nDEVICE IDENTIFIER\nUID: 0x");
@@ -160,11 +182,12 @@ public final class DualSenseDiagnostics {
     }
 
     private static byte[] command(UsbDeviceConnection connection, int interfaceId,
-                                  int device, int action, int pages) {
+                                  int device, int action, int pages, int... params) {
         // HID SET_REPORT carries the report ID in wValue; its data stage excludes that ID.
         byte[] request = new byte[63];
         request[0] = (byte) device;
         request[1] = (byte) action;
+        for(int i=0;i<params.length&&i+2<request.length;i++)request[i+2]=(byte)params[i];
         int sent = connection.controlTransfer(HID_SET_REPORT,
                 0x09, (HID_REPORT_TYPE_FEATURE << 8) | REPORT_COMMAND,
                 interfaceId, request, request.length, 1000);
