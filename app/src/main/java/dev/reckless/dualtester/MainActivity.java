@@ -52,10 +52,11 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             if(Build.VERSION.SDK_INT>=33)d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class);
             else d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
             if(d==null)d=findConnectedDualSense();
+            final UsbDevice grantedDevice=d;
             boolean granted=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false);
-            if(granted&&d!=null){
+            if(granted&&grantedDevice!=null){
                 setStatus("USB ACCESS GRANTED\\nConnecting automatically…");
-                ui.post(()->openDeviceAfterPermission(d,0));
+                ui.post(()->openDeviceAfterPermission(grantedDevice,0));
             }else if(granted){
                 setStatus("USB access granted. Rechecking connected controller…");
                 ui.postDelayed(()->{
@@ -539,12 +540,12 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     private void openDeviceAfterPermission(UsbDevice d,int attempt){
-        if(d==null)d=findConnectedDualSense();
-        if(d==null){
+        final UsbDevice targetDevice=d==null?findConnectedDualSense():d;
+        if(targetDevice==null){
             setStatus("USB permission was approved, but the controller is no longer connected.");
             return;
         }
-        if(!usbManager.hasPermission(d)){
+        if(!usbManager.hasPermission(targetDevice)){
             if(attempt<8){
                 final int next=attempt+1;
                 ui.postDelayed(()->openDeviceAfterPermission(findConnectedDualSense(),next),300);
@@ -552,17 +553,17 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             return;
         }
 
-        UsbDeviceConnection grantedConnection=usbManager.openDevice(d);
+        UsbDeviceConnection grantedConnection=usbManager.openDevice(targetDevice);
         if(grantedConnection==null){
             if(attempt<8){
                 setStatus("USB access granted. Waiting for Android to release the controller…");
                 final int next=attempt+1;
-                ui.postDelayed(()->openDeviceAfterPermission(d,next),300);
+                ui.postDelayed(()->openDeviceAfterPermission(targetDevice,next),300);
             }else setStatus("●  CONNECTION FAILED\\nAndroid granted access but did not release the controller. Unplug and reconnect USB, then retry.");
             return;
         }
 
-        if(!openDevice(d,grantedConnection)){
+        if(!openDevice(targetDevice,grantedConnection)){
             if(attempt<8){
                 setStatus("USB access granted. Retrying controller interface…");
                 final int next=attempt+1;
