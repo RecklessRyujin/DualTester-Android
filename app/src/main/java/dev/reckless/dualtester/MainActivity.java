@@ -381,7 +381,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         for(int id:inputManager.getInputDeviceIds()){
             InputDevice d=inputManager.getInputDevice(id);
             if(isDualSenseInput(d)&&!d.isVirtual()){
-                if(bluetoothDeviceId!=id||sessionStartedAt==0L)beginSession();
+                if(bluetoothDeviceId!=id){java.util.Arrays.fill(bluetoothKeyButtons,false);java.util.Arrays.fill(bluetoothMotionButtons,false);}
                 bluetoothDeviceId=id;bluetoothMode=true;
                 String name=d.getName()==null?"DualSense":d.getName();
                 model.setText(name+"  ·  BLUETOOTH / ANDROID GAMEPAD");
@@ -506,10 +506,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             if((source&InputDevice.SOURCE_MOUSE)==InputDevice.SOURCE_MOUSE &&
                     (action==MotionEvent.ACTION_BUTTON_PRESS||action==MotionEvent.ACTION_BUTTON_RELEASE) &&
                     event.getActionButton()==MotionEvent.BUTTON_PRIMARY){
-                if(bluetoothDeviceId!=event.getDeviceId()){bluetoothDeviceId=event.getDeviceId();bluetoothMode=true;if(sessionStartedAt==0L)beginSession();}
+                if(bluetoothDeviceId!=event.getDeviceId()){bluetoothDeviceId=event.getDeviceId();bluetoothMode=true;}
                 boolean down=action==MotionEvent.ACTION_BUTTON_PRESS;
                 boolean changed=bluetoothKeyButtons[17]!=down;bluetoothKeyButtons[17]=down;
-                renderBluetoothButtons();refreshSessionStats();return true;
+                renderBluetoothButtons();return true;
             }
         }
         if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
@@ -738,7 +738,6 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }
         connection=c;
         connectedUsbDevice=d;
-        beginSession();
         claimedInterface=chosen;
         inputEndpoint=in;
         diagnosticsInterfaceId=chosen.getId();
@@ -793,7 +792,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
         if(buttons!=null)buttons.setText(currentButtonText);
         if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("USB HID INPUT REPORT  ·  "+b.length+" BYTES\n"+hex.toString().trim());}
-        updateDashboard();refreshSessionStats();
+        updateDashboard();
     }
     private int u(byte[] b,int i){return b[i]&255;}
     private void setStatus(String s){
