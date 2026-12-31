@@ -313,7 +313,7 @@ public class MainActivity extends Activity {
     }
     private String driftText(){
         return String.format(Locale.US,"LEFT center offset  X %+.1f  Y %+.1f\nRIGHT center offset X %+.1f  Y %+.1f\n\nRest noise: L %.2f%%  ·  R %.2f%%",
-            centerLx-128,centerLy-128,centerRx-128,centerRy-128,leftNoise*100,rightNoise*100);
+             (float)(centerLx-128),(float)(centerLy-128),(float)(centerRx-128),(float)(centerRy-128),leftNoise*100,rightNoise*100);
     }
     private String effectiveStickText(){
         float[] l=calibratedStick(currentLx,currentLy,centerLx,centerLy,minLx,minLy,maxLx,maxLy);
