@@ -43,7 +43,8 @@ public class MainActivity extends Activity {
     private boolean selectedMicMuted=false;
     private DualSenseUsbProtocol.Snapshot latestSnapshot;
     private volatile DualSenseUsbProtocol.Calibration motionCalibration;
-    private StickPadView leftStickView, rightStickView;\n    private DualSenseControllerView controllerView;
+    private StickPadView leftStickView, rightStickView;
+    private DualSenseControllerView controllerView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
@@ -758,7 +759,8 @@ public class MainActivity extends Activity {
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
-        if(buttons!=null)buttons.setText(currentButtonText);\n        if(controllerView!=null)controllerView.setButtons(snapshot.buttons);
+        if(buttons!=null)buttons.setText(currentButtonText);
+        if(controllerView!=null)controllerView.setButtons(snapshot.buttons);
         if(batteryTelemetry!=null)batteryTelemetry.setText(snapshot.batteryText());
         if(headsetTelemetry!=null)headsetTelemetry.setText(snapshot.headsetText());
         if(motionTelemetry!=null)motionTelemetry.setText(snapshot.motionText());
