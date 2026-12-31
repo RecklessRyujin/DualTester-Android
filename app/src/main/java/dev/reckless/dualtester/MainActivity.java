@@ -483,6 +483,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
             case KeyEvent.KEYCODE_MUTE:case KeyEvent.KEYCODE_VOLUME_MUTE:case KeyEvent.KEYCODE_MICMUTE:return 18;
             case KeyEvent.KEYCODE_BUTTON_1:return 17;
             case KeyEvent.KEYCODE_BUTTON_2:return 18;
+            case KeyEvent.KEYCODE_ENTER:return 17;
             default:return -1;
         }
     }
@@ -505,8 +506,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         int index=buttonIndex(e.getKeyCode());if(index<0)index=extraButtonIndex(e.getKeyCode());if(index<0)return false;
         boolean changed=bluetoothKeyButtons[index]!=down;
         bluetoothKeyButtons[index]=down;
-        if(down&&changed){sessionPressEvents++;sessionButtonPresses[index]++;}
-        renderBluetoothButtons();
+        if(changed)recordButtonTransitions(combinedBluetoothButtons());
+        renderBluetoothButtons();refreshSessionStats();
         return true;
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
@@ -762,7 +763,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         long hours=elapsed/3600,minutes=(elapsed%3600)/60,seconds=elapsed%60;
         StringBuilder out=new StringBuilder();
         out.append(String.format(Locale.US,"SESSION RUNTIME   %02d:%02d:%02d",hours,minutes,seconds));
-        out.append(String.format(Locale.US,"\nINPUT REPORTS   %,d\nBUTTON PRESS EVENTS   %,d\n\nBUTTON PRESS COUNTS",sessionInputReports,sessionPressEvents));
+        out.append(String.format(Locale.US,"\nINPUT EVENTS   %,d\nBUTTON PRESS EVENTS   %,d\n\nBUTTON PRESS COUNTS",sessionInputReports,sessionPressEvents));
         for(int i=0;i<buttonNames.length;i++)out.append(String.format(Locale.US,"\n%-12s %,d",buttonNames[i],sessionButtonPresses[i]));
         return out.toString();
     }
@@ -777,7 +778,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                 if(bluetoothConnected())diagnostics.setText("BLUETOOTH CONNECTED\nLive controller input is active. Firmware and lifetime feature reports require USB HID and are not available through Android's standard Bluetooth gamepad interface.\n\nConnect the controller with USB-C and tap Connect via USB to read lifetime data.");
                 else diagnostics.setText("NO CONTROLLER CONNECTED\nConnect via USB or pair the controller over Bluetooth.\n\nFirmware and lifetime feature reports require a USB connection.");
             }
-            if(raw!=null&&bluetoothConnected())raw.setText("USB RAW REPORTS UNAVAILABLE\nBluetooth input is being received through Android's gamepad API. Raw USB HID reports require a wired USB connection.");
+            if(raw!=null&&bluetoothConnected())raw.setText("BLUETOOTH INPUT SNAPSHOT\nAndroid does not expose raw DualSense Bluetooth HID packets to ordinary apps. This snapshot shows decoded gamepad data instead.\n\n"+String.format(Locale.US,"Left stick: %d, %d\nRight stick: %d, %d\nTriggers: L2 %d / R2 %d\n\nButtons: %s",currentLx,currentLy,currentRx,currentRy,currentL2,currentR2,currentButtonText));
             return;
         }
         if(diagnostics!=null)diagnostics.setText("USB CONNECTED\nRequesting controller firmware and lifetime data…");
@@ -808,7 +809,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
         if(buttons!=null)buttons.setText(currentButtonText);
-        if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("Report length: "+b.length+" bytes\n"+hex.toString().trim());}
+        if(raw!=null&&showRaw){StringBuilder hex=new StringBuilder();for(int i=0;i<Math.min(32,b.length);i++)hex.append(String.format(Locale.US,"%02X ",u(b,i)));raw.setText("USB HID INPUT REPORT  ·  "+b.length+" BYTES\n"+hex.toString().trim());}
         updateDashboard();refreshSessionStats();
     }
     private int u(byte[] b,int i){return b[i]&255;}
