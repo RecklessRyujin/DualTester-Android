@@ -66,7 +66,8 @@ public class MainActivity extends Activity {
     private final String[] tabNames={"HOME","STICKS","BUTTONS","USAGE","DEVICE","DIAGNOSTICS","SETTINGS"};
     private final UsbLinkMonitor linkMonitor=new UsbLinkMonitor();
     private String latestDiagnosticsText="Controller diagnostics have not been read yet.";
-    private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality;
+    private TextView usageDetails,livePressDetails,deviceDetails,connectionQuality,rawFieldDetails,sensorCalibrationDetails;
+    private LinearLayout usageHeatmap;
     private final long[] liveButtonPresses=new long[DualSenseUsbProtocol.BUTTON_NAMES.length];
     private final boolean[] previousButtons=new boolean[DualSenseUsbProtocol.BUTTON_NAMES.length];
     private final String[] buttonNames=DualSenseUsbProtocol.BUTTON_NAMES;
@@ -399,6 +400,9 @@ public class MainActivity extends Activity {
         actionButton(content,"REFRESH LIFETIME DATA",()->refreshDiagnostics());
         section("LIVE BUTTON COUNTERS");
         livePressDetails=card(content,livePressText(),0xFFFFFFFF);
+        section("CONTROLLER LIFETIME BUTTON HEATMAP");
+        usageHeatmap=new LinearLayout(this);usageHeatmap.setOrientation(1);addCard(usageHeatmap);
+        buildUsageHeatmap(latestDiagnosticsText);
         infoCard("COUNTER SOURCE","Lifetime values are read from the controller's own memory. Live button counts are measured by DualTester while this app is open; they are not written back into the controller.");
         section("STICK WEAR");
         infoCard("WEAR ESTIMATE","Where the controller exposes stick movement counters, the original DualTester estimates wear against the published rated-cycle reference. This is an estimate, not a physical inspection or a guarantee of remaining life.");
@@ -413,6 +417,8 @@ public class MainActivity extends Activity {
         infoCard("HARDWARE DETAILS","The USB diagnostic command set may return the controller serial, factory color, board revision, battery module, haptic motors and trigger modules. Some controllers and firmware versions do not expose every field.");
         section("MOTION SENSOR CALIBRATION");
         infoCard("FACTORY CALIBRATION","The controller's factory gyro and accelerometer calibration is read from its feature report. It is used to scale the live motion telemetry; it does not recalibrate or rewrite the sensor.");
+        section("SENSOR CALIBRATION DATA");
+        sensorCalibrationDetails=card(content,motionCalibrationText(),0xFFFFFFFF);
         actionButton(content,"COPY DEVICE REPORT",()->copyReportToClipboard());
     }
 
@@ -462,6 +468,55 @@ public class MainActivity extends Activity {
         return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\n","\\\n").replace("\\r","\\\\r");
     }
 
+    private void buildUsageHeatmap(String source){
+        if(usageHeatmap==null)return;
+        usageHeatmap.removeAllViews();
+        int start=source==null?-1:source.indexOf("CONTROLLER BUTTON COUNTERS");
+        int end=start<0?-1:source.indexOf("STICK USAGE / WEAR ESTIMATE",start);
+        if(start<0){usageHeatmap.addView(text("Lifetime button counters are not available for this controller firmware.",11,0xFF9AA8B7,false));return;}
+        String section=source.substring(start,end<0?source.length():end);
+        java.util.ArrayList<String[]> rows=new java.util.ArrayList<>();
+        for(String line:section.split("\\n")){
+            int colon=line.lastIndexOf(':');if(colon<=0)continue;
+            String name=line.substring(0,colon).trim(),value=line.substring(colon+1).trim();
+            try{long count=Long.parseLong(value.replaceAll("[^0-9]",""));if(!name.isEmpty())rows.add(new String[]{name,String.valueOf(count)});}catch(Exception ignored){}
+        }
+        java.util.Collections.sort(rows,(a,b)->Long.compare(Long.parseLong(b[1]),Long.parseLong(a[1])));
+        long max=1;for(String[] row:rows)max=Math.max(max,Long.parseLong(row[1]));
+        for(String[] entry:rows){
+            LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(dp(2),dp(6),dp(2),dp(6));
+            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name=text(entry[0],11,0xFFE5ECF1,true);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            top.addView(text(entry[1],11,0xFF55D99A,true));row.addView(top);
+            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);bar.setProgress((int)(Long.parseLong(entry[1])*100/max));
+            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(5));bp.topMargin=dp(5);row.addView(bar,bp);
+            usageHeatmap.addView(row);
+        }
+        if(rows.isEmpty())usageHeatmap.addView(text("No controller-stored button counters were returned.",11,0xFF9AA8B7,false));
+    }
+    private String motionCalibrationText(){
+        DualSenseUsbProtocol.Calibration c=motionCalibration;
+        if(c==null)return "Factory motion calibration was not returned.";
+        return "STATUS  "+(c.valid?"VALID":"INVALID / DEFAULT SCALING USED")+
+            String.format(Locale.US,"\\nGYRO SCALE  %.6f  /  %.6f  /  %.6f\\nACCEL BIAS  %.1f  /  %.1f  /  %.1f\\nACCEL SCALE  %.7f  /  %.7f  /  %.7f",
+                c.gyroScale[0],c.gyroScale[1],c.gyroScale[2],c.accelBias[0],c.accelBias[1],c.accelBias[2],
+                c.accelScale[0],c.accelScale[1],c.accelScale[2]);
+    }
+    private String rawFieldText(DualSenseUsbProtocol.Snapshot s,int length){
+        return String.format(Locale.US,"REPORT  0x01  ·  %d bytes  ·  sequence %d\\nSTICKS  LX %d  LY %d  ·  RX %d  RY %d\\nTRIGGERS  L2 %d  ·  R2 %d\\nBUTTONS  %s\\nGYROSCOPE  %.3f  /  %.3f  /  %.3f\\nACCELEROMETER  %.3f  /  %.3f  /  %.3f\\nTOUCH  1: %s  ·  2: %s\\nBATTERY  %s  ·  %s\\nHEADSET  %s  ·  MIC %s",
+            length,s.sequence,s.lx,s.ly,s.rx,s.ry,s.l2,s.r2,s.pressedButtons(),
+            s.gyroX,s.gyroY,s.gyroZ,s.accelX,s.accelY,s.accelZ,
+            s.touch1.active?(s.touch1.x+","+s.touch1.y):"none",s.touch2.active?(s.touch2.x+","+s.touch2.y):"none",
+            s.batteryLevel<0?"unknown":(s.batteryLevel*10)+"%",s.charging,s.headphones?"connected":"none",s.headsetMic?"present":"none");
+    }
+    private void copyRawReport(){
+        if(latestSnapshot==null){setStatus("No USB input report is available to copy yet.");return;}
+        android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(ClipData.newPlainText("DualSense raw input",rawFieldDetails==null?"":rawFieldDetails.getText()));
+        setStatus("Decoded USB input fields copied to clipboard.");
+    }
+
     private void buildDiagnostics(){
         heading("DIAGNOSTICS","USB HID report stream, raw input and live telemetry");
         diagnostics=card(content,"Connect a DualSense over USB to read controller information.",0xFFFFFFFF);
@@ -475,8 +530,11 @@ public class MainActivity extends Activity {
         motionTelemetry=card(content,"Gyroscope and accelerometer data will appear here.",0xFFFFFFFF);
         section("TOUCHPAD CONTACTS");
         touchTelemetry=card(content,"Touchpad contact data will appear here.",0xFFFFFFFF);
+        section("DECODED REPORT FIELDS");
+        rawFieldDetails=card(content,"Waiting for an input report.",0xFFFFFFFF);
         section("RAW USB INPUT REPORT");
         raw=card(content,"No USB input report received yet.",0xFF9AA8B7);
+        secondaryActionButton(content,"COPY RAW INPUT REPORT",()->copyRawReport());
         raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         section("CONTROLLER LIFETIME DATA");
         infoCard("CONTROLLER-STORED USAGE","Firmware and lifetime usage are requested directly from the controller using USB HID feature reports. These are controller-stored values, not app session estimates. Availability depends on model and firmware.");
@@ -984,7 +1042,9 @@ public class MainActivity extends Activity {
         if(headsetTelemetry!=null)headsetTelemetry.setText(snapshot.headsetText());
         if(motionTelemetry!=null)motionTelemetry.setText(snapshot.motionText());
         if(touchTelemetry!=null)touchTelemetry.setText(snapshot.touchText());
+        if(rawFieldDetails!=null)rawFieldDetails.setText(rawFieldText(snapshot,b.length));
         if(raw!=null&&showRaw)raw.setText("USB HID INPUT REPORT  ·  "+b.length+" BYTES\n"+DualSenseUsbProtocol.hex(b,64));
+        if(sensorCalibrationDetails!=null)sensorCalibrationDetails.setText(motionCalibrationText());
         updateDashboard();
     }
     private void setStatus(String s){
