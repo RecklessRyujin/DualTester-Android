@@ -531,6 +531,7 @@ public class MainActivity extends Activity {
     private void findController(){
         UsbDevice d=findConnectedDualSense();
         if(d==null){
+            setStatus("●  DISCONNECTED\\nNo DualSense found. Connect the controller using a USB-C data cable or OTG adapter.");
             updateDashboard();
             return;
         }
@@ -687,7 +688,7 @@ public class MainActivity extends Activity {
     }
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
-        currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
+        currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
