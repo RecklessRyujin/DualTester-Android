@@ -175,8 +175,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private boolean isDualSenseInput(InputDevice d){
         if(d==null)return false;
         if(d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE))return true;
-        String n=d.getName()==null?\"\":d.getName().toLowerCase(Locale.US);
-        return n.contains(\"dualsense\")||n.equals(\"wireless controller\");
+        String n=d.getName()==null?"":d.getName().toLowerCase(Locale.US);
+        return n.contains("dualsense")||n.equals("wireless controller");
     }
 
     private void scanBluetoothController(){
