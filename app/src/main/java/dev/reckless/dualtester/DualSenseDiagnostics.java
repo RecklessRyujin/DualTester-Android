@@ -90,8 +90,6 @@ public final class DualSenseDiagnostics {
                 out.append("Headset connections: ").append(u16(usage,base+62)).append('\n');
                 out.append("Headphone connections: ").append(u16(usage,base+64)).append('\n');
                 out.append("USB connections: ").append(u16(usage,base+66)).append('\n');
-                out.append("Bluetooth connections recorded by controller: ").append(u16(usage,base+68)).append('\n');
-                out.append("Bluetooth timeouts recorded by controller: ").append(u16(usage,base+70)).append('\n');
                 out.append("Power-on errors: ").append(u16(usage,base+72)).append('\n');
                 out.append("Power source counts: PC ").append(u16(usage,base+43))
                         .append("  ·  Fast PC ").append(u16or8(usage,base+45))
