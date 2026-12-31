@@ -132,9 +132,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void buildDiagnostics(){
         heading("DIAGNOSTICS","Firmware and controller-reported statistics");
         actionButton(content,"REFRESH LIFETIME DATA",()->refreshDiagnostics());
-        diagnostics=card(content,"Connect a DualSense over USB to request available firmware and lifetime information.",0xFFFFFFFF);
+        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH CONNECTED\\nLive controller input is active. Firmware and lifetime feature reports require a USB connection.":"Connect a DualSense over USB to request firmware and lifetime information.",0xFFFFFFFF);
         section("RAW USB INPUT");
         raw=card(content,"Waiting for input reports…",0xFF9AA8B7); raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
+        infoCard("CONNECTION NOTE","Live input works over USB or Bluetooth. Firmware and lifetime counters use USB HID feature reports and are not currently available over the standard Android Bluetooth gamepad interface.");
         infoCard("DATA NOTE","Lifetime counters are supplied by controller firmware. Some firmware revisions do not expose every counter. This app does not infer battery health, stick wear, or a definitive drift diagnosis from unavailable data.");
     }
 
@@ -267,7 +268,13 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void actionButton(LinearLayout p,String label,Runnable action){Button b=new Button(this);b.setText(label);b.setTextSize(12);b.setTextColor(0xFFFFFFFF);b.setAllCaps(false);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF1AAE66));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.bottomMargin=dp(8);p.addView(b,lp);b.setOnClickListener(v->action.run());}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
-    private void updateDashboard(){if(dashboardSummary!=null)dashboardSummary.setText(connection==null?"●  DISCONNECTED\nNo active USB controller session.":"●  CONNECTED\n"+model.getText()+"\nInput samples: "+samples);}
+    private boolean bluetoothConnected(){return bluetoothMode&&bluetoothDeviceId>=0&&inputManager!=null&&inputManager.getInputDevice(bluetoothDeviceId)!=null;}
+    private void updateDashboard(){
+        if(dashboardSummary==null)return;
+        if(connection!=null)dashboardSummary.setText("●  CONNECTED VIA USB\\n"+model.getText()+"\\nInput samples: "+samples);
+        else if(bluetoothConnected())dashboardSummary.setText("●  CONNECTED VIA BLUETOOTH\\n"+model.getText()+"\\nInput samples: "+samples);
+        else dashboardSummary.setText("●  DISCONNECTED\\nNo active USB or Bluetooth controller session.");
+    }
 
     private void findController(){HashMap<String,UsbDevice> devices=usbManager.getDeviceList();for(UsbDevice d:devices.values())if(d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE)){if(usbManager.hasPermission(d))openDevice(d);else requestPermission(d);return;}setStatus("●  DISCONNECTED\nNo DualSense found. Check the USB-C data cable.");}
     private void requestPermission(UsbDevice d){Intent i=new Intent(ACTION_USB_PERMISSION);int flags=PendingIntent.FLAG_UPDATE_CURRENT;if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;usbManager.requestPermission(d,PendingIntent.getBroadcast(this,0,i,flags));setStatus("◷  WAITING FOR USB PERMISSION\nApprove the Android USB prompt.");}
@@ -283,12 +290,27 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         setStatus("●  CONNECTED\nUSB input stream active.");startReader();refreshDiagnostics();updateDashboard();
     }
     private void refreshDiagnostics(){
-        final UsbDeviceConnection active=connection;final int intf=diagnosticsInterfaceId;final boolean edge=diagnosticsEdge;
-        if(active==null||intf<0){if(diagnostics!=null)diagnostics.setText("Connect a controller first.");return;}
-        if(diagnostics!=null)diagnostics.setText("Requesting controller data…");
-        Thread old=diagnosticsReader;if(old!=null&&old.isAlive())old.interrupt();
-        diagnosticsReader=new Thread(()->{String result=DualSenseDiagnostics.read(active,intf,edge);ui.post(()->{if(connection==active&&diagnostics!=null)diagnostics.setText(result);});},"DualSense-Diagnostics");diagnosticsReader.start();
+        final UsbDeviceConnection active=connection;
+        final int intf=diagnosticsInterfaceId;
+        final boolean edge=diagnosticsEdge;
+        if(active==null||intf<0){
+            if(diagnostics!=null){
+                if(bluetoothConnected())diagnostics.setText("BLUETOOTH CONNECTED\\nLive controller input is active. Firmware and lifetime feature reports require USB HID and are not available through Android's standard Bluetooth gamepad interface.\\n\\nConnect the controller with USB-C and tap Connect via USB to read lifetime data.");
+                else diagnostics.setText("NO CONTROLLER CONNECTED\\nConnect via USB or pair the controller over Bluetooth.\\n\\nFirmware and lifetime feature reports require a USB connection.");
+            }
+            if(raw!=null&&bluetoothConnected())raw.setText("USB RAW REPORTS UNAVAILABLE\\nBluetooth input is being received through Android's gamepad API. Raw USB HID reports require a wired USB connection.");
+            return;
+        }
+        if(diagnostics!=null)diagnostics.setText("USB CONNECTED\\nRequesting controller firmware and lifetime data…");
+        Thread old=diagnosticsReader;
+        if(old!=null&&old.isAlive())old.interrupt();
+        diagnosticsReader=new Thread(()->{
+            String result=DualSenseDiagnostics.read(active,intf,edge);
+            ui.post(()->{if(connection==active&&diagnostics!=null)diagnostics.setText("USB CONNECTED\\n"+result);});
+        },"DualSense-Diagnostics");
+        diagnosticsReader.start();
     }
+
     private void startReader(){
         reading=true;final UsbDeviceConnection active=connection;final UsbEndpoint endpoint=inputEndpoint;
         reader=new Thread(()->{byte[] packet=new byte[Math.max(64,endpoint.getMaxPacketSize())];while(reading&&connection==active){int n=active.bulkTransfer(endpoint,packet,packet.length,100);if(n>0){byte[] copy=new byte[n];System.arraycopy(packet,0,copy,0,n);ui.post(()->{if(connection==active)parseReport(copy);});}}},"DualSense-Input");reader.start();
