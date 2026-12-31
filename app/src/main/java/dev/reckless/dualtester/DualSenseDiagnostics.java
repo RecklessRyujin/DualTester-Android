@@ -167,6 +167,27 @@ public final class DualSenseDiagnostics {
                 if(!leftVcm.isEmpty())out.append("Left haptic motor: ").append(leftVcm).append(System.lineSeparator());
                 if(!rightVcm.isEmpty())out.append("Right haptic motor: ").append(rightVcm).append(System.lineSeparator());
                 if(!pcba.isEmpty())out.append("PCBA: ").append(new StringBuilder(pcba).reverse()).append(System.lineSeparator());
+                byte[] address=getFeature(connection,interfaceId,0x09);
+                if(address!=null&&address.length>=16){
+                    out.append("Controller Bluetooth address: ").append(mac(address,1)).append(System.lineSeparator());
+                    if(!allZero(address,10,16))out.append("Last paired host address: ").append(mac(address,10)).append(System.lineSeparator());
+                }
+                byte[] patch=getFeature(connection,interfaceId,0x22);
+                if(patch!=null&&patch.length>=35)out.append("Bluetooth patch: 0x").append(String.format(Locale.US,"%08X",u32(patch,31))).append(System.lineSeparator());
+                if(patch!=null&&patch.length>=53){
+                    out.append("Touchpad firmware ID: ").append(hexRange(patch,45,8)).append(System.lineSeparator());
+                    out.append("Touchpad firmware version: ").append((patch[39]&255)).append('.').append((patch[40]&255)).append('.').append((patch[41]&255)).append('.').append((patch[42]&255)).append(System.lineSeparator());
+                }
+                for(int side=1;side<=2;side++){
+                    byte[] trigger=command(connection,interfaceId,7,37,1,side);
+                    if(trigger!=null&&trigger.length>=27&&trigger[0]==0){
+                        String module=hexRange(trigger,12,7);
+                        String motor=ascii(trigger,19,8);
+                        out.append(side==1?"L2 trigger module: ":"R2 trigger module: ").append(module);
+                        if(!motor.isEmpty())out.append("  ·  motor ").append(motor);
+                        out.append(System.lineSeparator());
+                    }
+                }
             }
 
             byte[] uid=command(connection,interfaceId,1,9,1);
@@ -269,6 +290,21 @@ public final class DualSenseDiagnostics {
         long v=u32(b,o),lo=v&0xFFFFL,hi=v>>>16;
         if(lo>=0xFF00L)return lo-0xFF00L;
         return hi<0x0200L?v:lo;
+    }
+
+    private static String mac(byte[] data,int offset){
+        StringBuilder out=new StringBuilder();
+        for(int i=5;i>=0;i--){if(out.length()>0)out.append(':');out.append(String.format(Locale.US,"%02X",data[offset+i]&255));}
+        return out.toString();
+    }
+    private static boolean allZero(byte[] data,int start,int end){
+        for(int i=start;i<end&&i<data.length;i++)if(data[i]!=0&&(data[i]&255)!=255)return false;
+        return true;
+    }
+    private static String hexRange(byte[] data,int offset,int length){
+        StringBuilder out=new StringBuilder();
+        for(int i=offset;i<Math.min(data.length,offset+length);i++)out.append(String.format(Locale.US,"%02X",data[i]&255));
+        return out.toString();
     }
 
     private static String colorName(String code) {
