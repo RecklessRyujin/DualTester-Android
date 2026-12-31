@@ -26,7 +26,7 @@ public final class DualSenseUsbProtocol {
             "Rear Left", "Rear Right"
     };
 
-    public static final class Touch {
+    public static final class Calibration {\n        public double[] gyroScale=new double[3];\n        public double[] accelBias=new double[3];\n        public double[] accelScale=new double[3];\n        public boolean valid;\n    }\n\n    public static Calibration parseCalibration(byte[] b) {\n        if(b==null||b.length<33)return null;\n        Calibration c=new Calibration();\n        int speed=i16(b,19)+i16(b,21);\n        int[] gyroOffsets={7,11,15},accelOffsets={23,27,31};\n        c.valid=true;\n        for(int i=0;i<3;i++){\n            int den=Math.abs(i16(b,gyroOffsets[i]))+Math.abs(i16(b,gyroOffsets[i]+2));\n            c.gyroScale[i]=den==0?0:(double)speed/den;\n            int diff=i16(b,accelOffsets[i])-i16(b,accelOffsets[i]+2);\n            c.accelBias[i]=(i16(b,accelOffsets[i])+i16(b,accelOffsets[i]+2))/2.0;\n            c.accelScale[i]=diff==0?0:2.0/diff;\n            c.valid &= c.gyroScale[i]>0&&c.gyroScale[i]<1&&c.accelScale[i]>0&&c.accelScale[i]<0.01;\n        }\n        return c;\n    }\n\n    public static final class Touch {
         public boolean active;
         public int id;
         public int x;
@@ -217,7 +217,7 @@ public final class DualSenseUsbProtocol {
         return b.toString();
     }
 
-    private static int u(byte b){return b&255;}
+    private static int u(byte b){return b&255;}\n    private static int i16(byte[] b,int o){return (short)((b[o]&255)|((b[o+1]&255)<<8));}
     private static int i16(byte[] b,int o){return (short)(u(b[o])|(u(b[o+1])<<8));}
     private static long u32(byte[] b,int o){return (long)u(b[o])|((long)u(b[o+1])<<8)|((long)u(b[o+2])<<16)|((long)u(b[o+3])<<24);}
 }
