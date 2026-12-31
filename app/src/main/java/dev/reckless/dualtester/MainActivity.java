@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;
     private boolean selectedMicMuted=false;
     private DualSenseUsbProtocol.Snapshot latestSnapshot;
+    private volatile DualSenseUsbProtocol.Calibration motionCalibration;
     private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
@@ -637,8 +638,15 @@ public class MainActivity extends Activity {
         if(old!=null&&old.isAlive())old.interrupt();
         diagnosticsReader=new Thread(()->{
             String result=DualSenseDiagnostics.read(active,intf,edge);
-            ui.post(()->{if(connection==active&&diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result+"\n\nThese are controller-reported feature values, not app session estimates. Any unavailable field was not returned by the controller.");});
-        },"DualSense-Diagnostics");
+            byte[] calibrationBytes=DualSenseUsbProtocol.getFeature(active,intf,0x05,64);
+            DualSenseUsbProtocol.Calibration calibration=DualSenseUsbProtocol.parseCalibration(calibrationBytes);
+            ui.post(()->{
+                if(connection==active){
+                    motionCalibration=calibration;
+                    if(diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result+"\n\nMotion calibration: "+(calibration!=null&&calibration.valid?"valid":"not available / invalid")+".");
+                }
+            });
+        }
         diagnosticsReader.start();
     }
 
@@ -647,7 +655,7 @@ public class MainActivity extends Activity {
         reader=new Thread(()->{byte[] packet=new byte[Math.max(64,endpoint.getMaxPacketSize())];while(reading&&connection==active){int n=active.bulkTransfer(endpoint,packet,packet.length,100);if(n>0){byte[] copy=new byte[n];System.arraycopy(packet,0,copy,0,n);ui.post(()->{if(connection==active)parseReport(copy);});}}},"DualSense-Input");reader.start();
     }
     private void parseReport(byte[] b){
-        DualSenseUsbProtocol.Snapshot snapshot=DualSenseUsbProtocol.parseInput(b);
+        DualSenseUsbProtocol.Snapshot snapshot=DualSenseUsbProtocol.parseInput(b,motionCalibration);
         if(snapshot==null)return;
         latestSnapshot=snapshot;
         currentLx=snapshot.lx;currentLy=snapshot.ly;currentRx=snapshot.rx;currentRy=snapshot.ry;
