@@ -6,7 +6,6 @@ import android.content.*;
 import android.hardware.usb.*;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.provider.Settings;
 import android.os.*;
 import android.graphics.Typeface;
 import android.graphics.Color;
@@ -38,6 +37,7 @@ public class MainActivity extends Activity {
     private volatile int selectedLightEffect=0;
     private volatile float lightingSpeed=1.0f;
     private volatile boolean lightingAnimationRunning=false;
+    private boolean previousMutePressed=false;
     private Thread lightingAnimationThread;
     private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;
     private boolean selectedMicMuted=false;
@@ -756,6 +756,9 @@ public class MainActivity extends Activity {
         currentLx=snapshot.lx;currentLy=snapshot.ly;currentRx=snapshot.rx;currentRy=snapshot.ry;
         currentL2=snapshot.l2;currentR2=snapshot.r2;
         currentButtonText=snapshot.pressedButtons();
+        boolean mutePressed=snapshot.buttons.length>18&&snapshot.buttons[18];
+        if(mutePressed&&!previousMutePressed&&connection!=null){selectedMicMuted=!selectedMicMuted;applyControllerLightColor();}
+        previousMutePressed=mutePressed;
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
         refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
@@ -778,7 +781,7 @@ public class MainActivity extends Activity {
     }
     private void closeController(){
         stopLightingAnimation();reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
-        currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;
+        currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;previousMutePressed=false;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
