@@ -769,7 +769,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         if(old!=null&&old.isAlive())old.interrupt();
         diagnosticsReader=new Thread(()->{
             String result=DualSenseDiagnostics.read(active,intf,edge);
-            ui.post(()->{if(connection==active&&diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result);});
+            ui.post(()->{if(connection==active&&diagnostics!=null)diagnostics.setText("USB CONNECTED\n"+result+"\n\nThese are controller-reported feature values, not app session estimates. Any unavailable field was not returned by the controller.");});
         },"DualSense-Diagnostics");
         diagnosticsReader.start();
     }
