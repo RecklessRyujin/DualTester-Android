@@ -149,8 +149,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("OVERVIEW","Your controller at a glance");
         dashboardSummary=card(content,"Waiting for controller connection.",0xFFFFFFFF);
         actionButton(content,"CONNECT VIA USB",()->findController());
-        actionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
-        actionButton(content,"DISCONNECT",()->closeController());
+        secondaryActionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
+        secondaryActionButton(content,"DISCONNECT",()->closeController());
         section("QUICK TESTS");
         infoCard("ANALOG STICKS","Open Sticks to inspect live axes and resting positions.");
         infoCard("BUTTON INPUT","Open Buttons to see each control respond in real time.");
@@ -196,7 +196,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         heading("SETTINGS","Connection and display preferences");
         actionButton(content,"CONNECT VIA USB",()->findController());
         actionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
-        actionButton(content,"DISCONNECT CONTROLLER",()->closeController());
+        secondaryActionButton(content,"DISCONNECT CONTROLLER",()->closeController());
         section("DISPLAY");
         Switch rawSwitch=new Switch(this); rawSwitch.setText("Show raw USB report"); rawSwitch.setTextColor(0xFFFFFFFF); rawSwitch.setChecked(showRaw); content.addView(rawSwitch); rawSwitch.setOnCheckedChangeListener((v,checked)->{showRaw=checked;if(raw!=null)raw.setVisibility(checked?View.VISIBLE:View.GONE);});
         section("ABOUT");
