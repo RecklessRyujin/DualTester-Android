@@ -678,7 +678,7 @@ public class MainActivity extends Activity {
         updateDashboard();
     }
     private void setStatus(String s){
-        if(s!=null)s=s.replace("\\n","  ·  ");
+        if(s!=null)s=s.replace("\n","  ·  ");
         if(status!=null){
             status.setText(s);
             status.setTextColor(s.toUpperCase(Locale.US).contains("CONNECTED")&&!s.toUpperCase(Locale.US).contains("DISCONNECTED")?0xFF55D99A:s.toUpperCase(Locale.US).contains("FAILED")||s.toUpperCase(Locale.US).contains("DENIED")?0xFFFF7777:0xFFFFC46B);
