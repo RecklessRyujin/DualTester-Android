@@ -1200,6 +1200,7 @@ public class MainActivity extends Activity {
         int previousInterfaceId=diagnosticsInterfaceId;
         stopLightingAnimation();reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;previousMutePressed=false;
+        latestDiagnosticsText="Controller diagnostics have not been read yet.";
         if(connection!=null){
             try{
                 byte[] reset=DualSenseUsbProtocol.buildOutput(Color.rgb(0,64,255),0x04,0,0,false,true);
