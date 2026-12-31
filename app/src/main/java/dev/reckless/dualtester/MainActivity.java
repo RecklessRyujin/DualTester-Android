@@ -308,7 +308,8 @@ public class MainActivity extends Activity {
         float nx=normalizeAxis(x,cx,minX,maxX),ny=normalizeAxis(y,cy,minY,maxY);
         float magnitude=(float)Math.sqrt(nx*nx+ny*ny);
         if(magnitude<=deadzonePercent||magnitude==0)return new float[]{0,0};
-        float scaled=Math.min(1f,(magnitude-deadzonePercent)/(1f-deadzonePercent))/magnitude;
+        float safeDeadzone=Math.max(0f,Math.min(0.30f,deadzonePercent));
+        float scaled=Math.min(1f,(magnitude-safeDeadzone)/Math.max(0.001f,1f-safeDeadzone))/magnitude;
         return new float[]{nx*scaled,ny*scaled};
     }
     private String calibrationStatusText(){
@@ -320,7 +321,16 @@ public class MainActivity extends Activity {
         centerLx=p.getInt("clx",128);centerLy=p.getInt("cly",128);centerRx=p.getInt("crx",128);centerRy=p.getInt("cry",128);
         minLx=p.getInt("mlx",0);minLy=p.getInt("mly",0);minRx=p.getInt("mrx",0);minRy=p.getInt("mry",0);
         maxLx=p.getInt("xlx",255);maxLy=p.getInt("xly",255);maxRx=p.getInt("xrx",255);maxRy=p.getInt("xry",255);
-        deadzonePercent=p.getFloat("dz",0.08f);leftNoise=p.getFloat("ln",0);rightNoise=p.getFloat("rn",0);rangeCalibrated=p.getBoolean("range",false);
+        deadzonePercent=Math.max(0f,Math.min(0.20f,p.getFloat("dz",0.08f)));
+        leftNoise=Math.max(0f,Math.min(1f,p.getFloat("ln",0)));
+        rightNoise=Math.max(0f,Math.min(1f,p.getFloat("rn",0)));
+        rangeCalibrated=p.getBoolean("range",false);
+        centerLx=Math.max(1,Math.min(254,centerLx));centerLy=Math.max(1,Math.min(254,centerLy));
+        centerRx=Math.max(1,Math.min(254,centerRx));centerRy=Math.max(1,Math.min(254,centerRy));
+        minLx=Math.max(0,Math.min(254,minLx));minLy=Math.max(0,Math.min(254,minLy));
+        minRx=Math.max(0,Math.min(254,minRx));minRy=Math.max(0,Math.min(254,minRy));
+        maxLx=Math.max(minLx+1,Math.min(255,maxLx));maxLy=Math.max(minLy+1,Math.min(255,maxLy));
+        maxRx=Math.max(minRx+1,Math.min(255,maxRx));maxRy=Math.max(minRy+1,Math.min(255,maxRy));
     }
     private void saveStickCalibration(){
         getSharedPreferences("stick_calibration",MODE_PRIVATE).edit()
@@ -848,6 +858,12 @@ public class MainActivity extends Activity {
     private void showDrawer(){
         if(drawer!=null&&drawer.isShowing()){drawer.dismiss();return;}
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
+        panel.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
+        ScrollView drawerScroll=new ScrollView(this);
+        drawerScroll.setFillViewport(false);
+        drawerScroll.setVerticalScrollBarEnabled(true);
+        drawerScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        drawerScroll.setBackgroundColor(0xFF0E1720);
         panel.setPadding(dp(18),dp(26),dp(18),dp(18));panel.setBackgroundColor(0xFF0E1720);
         applySystemBarInsets(panel,dp(18),dp(26),dp(18),dp(18));
         TextView brand=text("dualtester",25,0xFFF3F6F8,true);panel.addView(brand);
@@ -873,13 +889,14 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(7);panel.addView(item,ip);
             item.setOnClickListener(v->showTab(tab));
         }
-        View spacer=new View(this);panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        View spacer=new View(this);panel.addView(spacer,new LinearLayout.LayoutParams(1,dp(12)));
         View line=new View(this);line.setBackgroundColor(0xFF293743);panel.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
         TextView actions=text("QUICK ACTIONS",9,0xFF718394,true);actions.setLetterSpacing(0.14f);actions.setPadding(dp(4),dp(16),0,dp(9));panel.addView(actions);
         drawerAction(panel,"＋  Connect via USB",()->{drawer.dismiss();findController();},true);
         TextView foot=text("DUALSENSE  ·  DUALSENSE EDGE",9,0xFF718394,true);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(15),0,0);panel.addView(foot);
         int drawerWidth=Math.min(dp(340),getResources().getDisplayMetrics().widthPixels-dp(38));
-        drawer=new PopupWindow(panel,drawerWidth,-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF0E1720));
+        drawerScroll.addView(panel,new ScrollView.LayoutParams(-1,-2));
+        drawer=new PopupWindow(drawerScroll,drawerWidth,-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF0E1720));
         drawer.setOutsideTouchable(true);drawer.setElevation(dp(24));drawer.setAnimationStyle(android.R.style.Animation_Dialog);
         drawer.showAtLocation(rootView,Gravity.START,0,0);
     }
