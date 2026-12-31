@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private int centerLx=128,centerLy=128,centerRx=128,centerRy=128;
     private int minLx=0,minLy=0,minRx=0,minRy=0,maxLx=255,maxLy=255,maxRx=255,maxRy=255;
     private float deadzonePercent=0.08f,leftNoise=0,rightNoise=0;
+    private boolean rangeCalibrated=false;
     private boolean capturingCenter=false,capturingRange=false;
     private long calibrationCaptureStart=0;
     private int calibrationCaptureSamples=0;
@@ -310,14 +311,15 @@ public class MainActivity extends Activity {
         centerLx=p.getInt("clx",128);centerLy=p.getInt("cly",128);centerRx=p.getInt("crx",128);centerRy=p.getInt("cry",128);
         minLx=p.getInt("mlx",0);minLy=p.getInt("mly",0);minRx=p.getInt("mrx",0);minRy=p.getInt("mry",0);
         maxLx=p.getInt("xlx",255);maxLy=p.getInt("xly",255);maxRx=p.getInt("xrx",255);maxRy=p.getInt("xry",255);
-        deadzonePercent=p.getFloat("dz",0.08f);leftNoise=p.getFloat("ln",0);rightNoise=p.getFloat("rn",0);
+        deadzonePercent=p.getFloat("dz",0.08f);leftNoise=p.getFloat("ln",0);rightNoise=p.getFloat("rn",0);rangeCalibrated=p.getBoolean("range",false);
     }
     private void saveStickCalibration(){
         getSharedPreferences("stick_calibration",MODE_PRIVATE).edit()
             .putInt("clx",centerLx).putInt("cly",centerLy).putInt("crx",centerRx).putInt("cry",centerRy)
             .putInt("mlx",minLx).putInt("mly",minLy).putInt("mrx",minRx).putInt("mry",minRy)
             .putInt("xlx",maxLx).putInt("xly",maxLy).putInt("xrx",maxRx).putInt("xry",maxRy)
-            .putFloat("dz",deadzonePercent).putFloat("ln",leftNoise).putFloat("rn",rightNoise).apply();
+            .putFloat("dz",deadzonePercent).putFloat("ln",leftNoise).putFloat("rn",rightNoise)
+            .putBoolean("range",rangeCalibrated).apply();
     }
     private void startCenterCalibration(){
         if(connection==null){setStatus("Connect the controller by USB before calibrating.");return;}
@@ -348,15 +350,18 @@ public class MainActivity extends Activity {
             deadzonePercent=Math.min(0.20f,Math.max(0.03f,Math.max(leftNoise,rightNoise)*1.5f+0.01f));
             if(deadzoneSlider!=null)deadzoneSlider.setProgress(Math.round(deadzonePercent*100));
         }else if(capturingRange){
-            minLx=Math.min(minLx,captureMinLx);minLy=Math.min(minLy,captureMinLy);minRx=Math.min(minRx,captureMinRx);minRy=Math.min(minRy,captureMinRy);
-            maxLx=Math.max(maxLx,captureMaxLx);maxLy=Math.max(maxLy,captureMaxLy);maxRx=Math.max(maxRx,captureMaxRx);maxRy=Math.max(maxRy,captureMaxRy);
+            minLx=captureMinLx;minLy=captureMinLy;minRx=captureMinRx;minRy=captureMinRy;
+            maxLx=captureMaxLx;maxLy=captureMaxLy;maxRx=captureMaxRx;maxRy=captureMaxRy;
+            rangeCalibrated=(maxLx-minLx)>=100&&(maxLy-minLy)>=100&&(maxRx-minRx)>=100&&(maxRy-minRy)>=100;
         }
         capturingCenter=false;capturingRange=false;saveStickCalibration();refreshStickScreen();
-        setStatus("Stick calibration captured and saved on this Android device.");
+        setStatus(capturingRange&&!rangeCalibrated
+            ?"Range capture saved, but the sweep was incomplete. Repeat and move each stick through all directions."
+            :"Stick calibration captured and saved on this Android device.");
     }
     private void resetStickCalibration(){
         centerLx=centerLy=centerRx=centerRy=128;minLx=minLy=minRx=minRy=0;maxLx=maxLy=maxRx=maxRy=255;
-        deadzonePercent=0.08f;leftNoise=rightNoise=0;capturingCenter=capturingRange=false;
+        deadzonePercent=0.08f;leftNoise=rightNoise=0;rangeCalibrated=false;capturingCenter=capturingRange=false;
         if(deadzoneSlider!=null)deadzoneSlider.setProgress(8);
         saveStickCalibration();refreshStickScreen();setStatus("Stick calibration reset to default values.");
     }
