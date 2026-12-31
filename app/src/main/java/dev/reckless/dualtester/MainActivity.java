@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private LinearLayout content, nav;
     private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout, lightValue, motionTelemetry, touchTelemetry, batteryTelemetry, headsetTelemetry;
     private View lightPreview;
-    private int selectedLightColor=Color.rgb(0,64,255);
+    private volatile int selectedLightColor=Color.rgb(0,64,255);\n    private volatile int lightingBaseColor=Color.rgb(0,64,255);\n    private volatile int selectedLightEffect=0;\n    private volatile float lightingSpeed=1.0f;\n    private volatile boolean lightingAnimationRunning=false;\n    private Thread lightingAnimationThread;
     private int selectedPlayerLeds=4, selectedLedBrightness=0, selectedMuteLedMode=0;
     private boolean selectedMicMuted=false;
     private DualSenseUsbProtocol.Snapshot latestSnapshot;
@@ -318,7 +318,7 @@ public class MainActivity extends Activity {
         addColorPreset("PINK",255,32,112);addColorPreset("PURPLE",128,0,255);
         addColorPreset("WHITE",255,255,255);
         actionButton(content,"APPLY LIGHT BAR COLOR",()->applyControllerLightColor());
-        secondaryActionButton(content,"RESET DEFAULT BLUE",()->{selectedLightColor=Color.rgb(0,64,255);selectedPlayerLeds=4;selectedLedBrightness=0;selectedMuteLedMode=0;selectedMicMuted=false;refreshLightPreview();applyControllerLightColor();});
+        secondaryActionButton(content,"RESET DEFAULT BLUE",()->{stopLightingAnimation();selectedLightEffect=0;selectedLightColor=Color.rgb(0,64,255);lightingBaseColor=selectedLightColor;selectedPlayerLeds=4;selectedLedBrightness=0;selectedMuteLedMode=0;selectedMicMuted=false;refreshLightPreview();applyControllerLightColor();});\n        section("LIGHT BAR EFFECT");\n        secondaryActionButton(content,"STEADY",()->setLightingEffect(0));\n        secondaryActionButton(content,"BREATHE",()->setLightingEffect(1));\n        secondaryActionButton(content,"BLINK",()->setLightingEffect(2));\n        secondaryActionButton(content,"RAINBOW",()->setLightingEffect(3));\n        section("EFFECT SPEED");\n        secondaryActionButton(content,"SLOW · 0.5X",()->{lightingSpeed=0.5f;});\n        secondaryActionButton(content,"NORMAL · 1X",()->{lightingSpeed=1.0f;});\n        secondaryActionButton(content,"FAST · 2X",()->{lightingSpeed=2.0f;});
         section("PLAYER INDICATORS");
         secondaryActionButton(content,"PLAYER LEDS · OFF",()->{selectedPlayerLeds=0;applyControllerLightColor();});
         secondaryActionButton(content,"PLAYER 1",()->{selectedPlayerLeds=0x04;applyControllerLightColor();});
@@ -350,7 +350,7 @@ public class MainActivity extends Activity {
                 if(!fromUser)return;
                 int r=Color.red(selectedLightColor),g=Color.green(selectedLightColor),b=Color.blue(selectedLightColor);
                 if(channel==0)r=value;else if(channel==1)g=value;else b=value;
-                selectedLightColor=Color.rgb(r,g,b);refreshLightPreview();
+                selectedLightColor=Color.rgb(r,g,b);lightingBaseColor=selectedLightColor;refreshLightPreview();
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar){}
             @Override public void onStopTrackingTouch(SeekBar seekBar){}
@@ -358,14 +358,83 @@ public class MainActivity extends Activity {
         content.addView(row);
     }
     private void addColorPreset(String label,int r,int g,int b){
-        secondaryActionButton(content,label,()->{selectedLightColor=Color.rgb(r,g,b);refreshLightPreview();});
+        secondaryActionButton(content,label,()->{selectedLightColor=Color.rgb(r,g,b);lightingBaseColor=selectedLightColor;refreshLightPreview();if(selectedLightEffect!=0)startLightingAnimation();});
     }
     private void refreshLightPreview(){
         if(lightPreview!=null)lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
         if(lightValue!=null)lightValue.setText(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)));
     }
+    private void setLightingEffect(int effect){
+        selectedLightEffect=effect;
+        if(effect==0){
+            stopLightingAnimation();
+            selectedLightColor=lightingBaseColor;
+            refreshLightPreview();
+            applyControllerLightColor();
+        }else{
+            startLightingAnimation();
+        }
+    }
+
+    private void stopLightingAnimation(){
+        lightingAnimationRunning=false;
+        Thread old=lightingAnimationThread;
+        lightingAnimationThread=null;
+        if(old!=null)old.interrupt();
+    }
+
+    private void startLightingAnimation(){
+        if(connection==null){setStatus("Connect the controller by USB before starting a light effect.");return;}
+        stopLightingAnimation();
+        final UsbDeviceConnection active=connection;
+        final UsbEndpoint endpoint=outputEndpoint;
+        final int intf=diagnosticsInterfaceId;
+        final int effect=selectedLightEffect;
+        lightingAnimationRunning=true;
+        lightingAnimationThread=new Thread(()->{
+            long started=System.nanoTime();
+            long lastPreview=0;
+            while(lightingAnimationRunning&&connection==active){
+                double t=((System.nanoTime()-started)/1000000000.0)*lightingSpeed;
+                int base=lightingBaseColor;
+                int color=base;
+                float[] hsv=new float[3];
+                Color.colorToHSV(base,hsv);
+                if(effect==1){
+                    hsv[2]*=(float)(0.5+0.5*Math.cos(t*2.0));
+                    color=Color.HSVToColor(hsv);
+                }else if(effect==2){
+                    color=(t%1.0)<0.5?base:Color.BLACK;
+                }else if(effect==3){
+                    hsv[0]=(float)((t*60.0)%360.0);
+                    hsv[1]=1.0f;
+                    hsv[2]=Math.max(0.3f,hsv[2]);
+                    color=Color.HSVToColor(hsv);
+                }
+                byte[] report=DualSenseUsbProtocol.buildOutput(color,selectedPlayerLeds,selectedLedBrightness,selectedMuteLedMode,selectedMicMuted,true);
+                int sent=-1;
+                try{sent=DualSenseUsbProtocol.sendOutput(active,endpoint,intf,report);}catch(Exception ignored){}
+                if(sent<0){
+                    ui.post(()->setStatus("The controller rejected the light effect output report."));
+                    break;
+                }
+                long now=System.nanoTime();
+                if(now-lastPreview>120000000L){
+                    final int preview=color;
+                    ui.post(()->{if(connection==active){selectedLightColor=preview;refreshLightPreview();}});
+                    lastPreview=now;
+                }
+                try{Thread.sleep(33);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}
+            }
+            lightingAnimationRunning=false;
+        },"DualSense-Light-Effect");
+        lightingAnimationThread.start();
+        setStatus("USB light effect active.");
+    }
+
     private void applyControllerLightColor(){
         if(connection==null){setStatus("Connect the controller by USB before applying controller output settings.");return;}
+        if(selectedLightEffect!=0){startLightingAnimation();return;}
         final UsbDeviceConnection active=connection;
         final UsbEndpoint endpoint=outputEndpoint;
         final int intf=diagnosticsInterfaceId;
@@ -687,10 +756,10 @@ public class MainActivity extends Activity {
         if(drawerConnection!=null){drawerConnection.setText(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER");drawerConnection.setTextColor(controllerConnected()?0xFF55D99A:0xFFFFC46B);}
     }
     private void closeController(){
-        reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
+        stopLightingAnimation();reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
     }
-    @Override protected void onDestroy(){closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}super.onDestroy();}
+    @Override protected void onDestroy(){stopLightingAnimation();closeController();try{unregisterReceiver(permissionReceiver);}catch(Exception ignored){}super.onDestroy();}
 }
