@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.*;
 import android.hardware.usb.*;
-import android.view.InputDevice;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.provider.Settings;
@@ -94,7 +93,6 @@ public class MainActivity extends Activity {
         else registerReceiver(permissionReceiver,filter);
         buildShell();
         showTab(0);
-        setStatus("●  DISCONNECTED\nTap Connect via USB or pair a controller over Bluetooth.");
     }
 
     private void buildShell(){
@@ -187,10 +185,8 @@ public class MainActivity extends Activity {
 
     private void buildHome(){
         heading("OVERVIEW","Your DualSense controller workspace");
-        dashboardSummary=card(content,"No controller connected\nConnect over USB or Bluetooth to begin testing.",0xFFFFFFFF);
         section("CONNECTION");
         actionButton(content,"CONNECT VIA USB",()->findController());
-        secondaryActionButton(content,"PAIR BLUETOOTH CONTROLLER",()->openBluetoothSettings());
         secondaryActionButton(content,"DISCONNECT",()->closeController());
         section("TEST YOUR CONTROLLER");
         navigationCard("01","ANALOG STICKS","Live stick position, centering and drift checks",1);
@@ -198,7 +194,6 @@ public class MainActivity extends Activity {
         navigationCard("03","DIAGNOSTICS","USB reports and controller-reported information",3);
         section("QUICK NOTES");
         infoCard("USB CONNECTION","Use a USB-C data cable. Tap Connect via USB and approve Android's device-access prompt.");
-        infoCard("BLUETOOTH CONNECTION","Pair the controller in Android Bluetooth settings, return to DualTester, then test the live Android gamepad input.");
         updateDashboard();
     }
 
@@ -253,8 +248,6 @@ public class MainActivity extends Activity {
     private void buildButtons(){
         heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
-        section("BLUETOOTH INPUT EVENT INSPECTOR");
-        bluetoothEventDebug=card(content,lastBluetoothEvent+"\n\n"+lastBluetoothMotionEvent,0xFF9AA8B7);
         section("TRIGGER RESPONSE");
         triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST CHECKLIST");
@@ -267,22 +260,15 @@ public class MainActivity extends Activity {
     private void buildDiagnostics(){
         heading("DIAGNOSTICS","Connection health and controller data");
         actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
-        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH INPUT ACTIVE\nLive gamepad input is available. USB-only feature reports are not available in this connection mode.":"Connect a controller to view connection diagnostics.",0xFFFFFFFF);
-        section(bluetoothConnected()?"BLUETOOTH INPUT SNAPSHOT":"USB INPUT REPORT");
-        raw=card(content,bluetoothConnected()?"RAW USB REPORT NOT AVAILABLE\nThe current connection uses Android Bluetooth gamepad events.":"No USB input report received yet.",0xFF9AA8B7);
         raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         section("CAPABILITY NOTES");
-        infoCard("LIVE INPUT","Analog sticks, buttons and triggers are tested over USB and supported Bluetooth gamepad connections.");
         infoCard("CONTROLLER LIFETIME DATA","When connected by USB, DualTester requests the controller's supported firmware and lifetime usage feature reports, including stored button-use counters where the controller returns them. This is controller-stored data, not an app session estimate. Some fields may be unavailable depending on controller model, firmware or response.");
-        infoCard("BLUETOOTH LIMITATION","Bluetooth mode can test live input, but Android does not expose the raw DualSense feature reports needed to read its stored lifetime counters. Connect by USB to request the controller-reported lifetime data.");
     }
 
     private void buildSettings(){
         heading("SETTINGS","Configure the tester");
         section("CONTROLLER CONNECTION");
-        infoCard("CURRENT CONNECTION",connection!=null?"USB controller is connected.":bluetoothConnected()?"Bluetooth controller is connected.":"No controller is currently connected.");
         actionButton(content,"CONNECT VIA USB",()->findController());
-        secondaryActionButton(content,"OPEN BLUETOOTH SETTINGS",()->openBluetoothSettings());
         secondaryActionButton(content,"DISCONNECT CONTROLLER",()->closeController());
         section("DIAGNOSTICS DISPLAY");
         LinearLayout option=new LinearLayout(this);option.setGravity(Gravity.CENTER_VERTICAL);option.setPadding(dp(14),dp(10),dp(12),dp(10));
@@ -299,13 +285,10 @@ public class MainActivity extends Activity {
         section("DATA");
         secondaryActionButton(content,"RESET STICK SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
         section("ABOUT DUALTESTER");
-        infoCard("SUPPORTED CONTROLLERS","Sony DualSense and DualSense Edge. USB uses the controller's HID input interface; Bluetooth uses Android's gamepad input framework.");
         infoCard("PRIVACY","The app does not request microphone recording permission and does not record audio. Android may display its own USB-device audio warning when granting access.");
-        infoCard("LIMITATIONS","Bluetooth diagnostics depend on the axes and buttons Android exposes. USB feature-report availability depends on the controller, firmware and Android USB access.");
     }
 
     private void buildLightingControls(){
-        TextView note=text("Change the DualSense light bar color. Android's standard Bluetooth gamepad API cannot send the controller's raw HID output reports, so lighting control is currently available over USB only.",11,0xFF9AA8B7,false);
         note.setPadding(0,0,0,dp(10));content.addView(note);
         lightPreview=new View(this);
         lightPreview.setBackground(rounded(selectedLightColor,0xFF344653,dp(14)));
@@ -350,7 +333,6 @@ public class MainActivity extends Activity {
         if(lightValue!=null)lightValue.setText(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)));
     }
     private void applyControllerLightColor(){
-        if(connection==null){setStatus(bluetoothConnected()?"Light bar control is not available over Android Bluetooth gamepad mode. Connect by USB to change the controller lighting.":"Connect the controller by USB before applying a light color.");return;}
         final UsbDeviceConnection active=connection;
         final UsbEndpoint endpoint=outputEndpoint;
         final int intf=diagnosticsInterfaceId;
@@ -391,7 +373,6 @@ public class MainActivity extends Activity {
         LinearLayout session=new LinearLayout(this);session.setOrientation(1);session.setPadding(dp(13),dp(12),dp(13),dp(12));
         session.setBackground(rounded(0xFF172630,0xFF2C414D,dp(14)));
         TextView state=text(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER",11,controllerConnected()?0xFF55D99A:0xFFFFC46B,true);session.addView(state);
-        TextView detail=text(connection!=null?"USB HID connection":bluetoothConnected()?"Bluetooth gamepad connection":"Connect a controller to start testing.",10,0xFF9AA8B7,false);detail.setPadding(0,dp(5),0,0);session.addView(detail);
         LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,-2);sl.bottomMargin=dp(22);panel.addView(session,sl);
         TextView group=text("WORKSPACE",9,0xFF718394,true);group.setLetterSpacing(0.14f);group.setPadding(dp(4),0,0,dp(9));panel.addView(group);
         String[] labels={"Overview","Analog sticks","Button tester","Diagnostics","Settings"};
@@ -414,7 +395,6 @@ public class MainActivity extends Activity {
         View line=new View(this);line.setBackgroundColor(0xFF293743);panel.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
         TextView actions=text("QUICK ACTIONS",9,0xFF718394,true);actions.setLetterSpacing(0.14f);actions.setPadding(dp(4),dp(16),0,dp(9));panel.addView(actions);
         drawerAction(panel,"＋  Connect via USB",()->{drawer.dismiss();findController();},true);
-        drawerAction(panel,"⌁  Bluetooth settings",()->{drawer.dismiss();openBluetoothSettings();},false);
         TextView foot=text("DUALSENSE  ·  DUALSENSE EDGE",9,0xFF718394,true);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(15),0,0);panel.addView(foot);
         int drawerWidth=Math.min(dp(340),getResources().getDisplayMetrics().widthPixels-dp(38));
         drawer=new PopupWindow(panel,drawerWidth,-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF0E1720));
@@ -517,8 +497,6 @@ public class MainActivity extends Activity {
     private void updateDashboard(){
         if(dashboardSummary==null)return;
         if(connection!=null)dashboardSummary.setText("●  CONNECTED VIA USB\n"+model.getText()+"\nInput samples: "+samples);
-        else if(bluetoothConnected())dashboardSummary.setText("●  CONNECTED VIA BLUETOOTH\n"+model.getText()+"\nInput samples: "+samples);
-        else dashboardSummary.setText("●  DISCONNECTED\nNo active USB or Bluetooth controller session.");
     }
 
     private UsbDevice findConnectedDualSense(){
@@ -533,8 +511,6 @@ public class MainActivity extends Activity {
     private void findController(){
         UsbDevice d=findConnectedDualSense();
         if(d==null){
-            if(bluetoothConnected())setStatus("●  BLUETOOTH CONNECTED  ·  No USB controller found. Bluetooth input remains active.");
-            else setStatus("●  DISCONNECTED\\nNo DualSense found. Check the USB-C data cable.");
             updateDashboard();
             return;
         }
@@ -638,11 +614,8 @@ public class MainActivity extends Activity {
         final int intf=diagnosticsInterfaceId;
         final boolean edge=diagnosticsEdge;
         if(active==null||intf<0){
-            if(diagnostics!=null){
-                if(bluetoothConnected())diagnostics.setText("BLUETOOTH CONNECTED\nLive controller input is active. Android's Bluetooth gamepad interface does not expose the USB HID feature reports required to read the controller's stored lifetime counters.\n\nConnect by USB to request supported controller-stored lifetime data.");
-                else diagnostics.setText("NO CONTROLLER CONNECTED\nConnect via USB or pair the controller over Bluetooth.\n\nFirmware and lifetime feature reports require a USB connection.");
-            }
-            if(raw!=null&&bluetoothConnected())raw.setText("BLUETOOTH INPUT SNAPSHOT\nAndroid does not expose raw DualSense Bluetooth HID packets to ordinary apps. This snapshot shows decoded gamepad data instead.\n\n"+String.format(Locale.US,"Left stick: %d, %d\nRight stick: %d, %d\nTriggers: L2 %d / R2 %d\n\nButtons: %s",currentLx,currentLy,currentRx,currentRy,currentL2,currentR2,currentButtonText));
+            if(diagnostics!=null)diagnostics.setText("NO CONTROLLER CONNECTED\nConnect a DualSense using USB and approve Android USB permission.");
+            if(raw!=null)raw.setText("USB HID INPUT REPORT\nNo report received yet.");
             return;
         }
         if(diagnostics!=null)diagnostics.setText("USB CONNECTED\nRequesting controller-reported firmware and lifetime data…");
@@ -686,9 +659,6 @@ public class MainActivity extends Activity {
     }
     private void closeController(){
         reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
-        bluetoothMode=false;bluetoothDeviceId=-1;bluetoothSearchRequested=false;
-        java.util.Arrays.fill(bluetoothKeyButtons,false);
-        java.util.Arrays.fill(bluetoothMotionButtons,false);
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;
         if(connection!=null){try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}try{connection.close();}catch(Exception ignored){}}
         connection=null;connectedUsbDevice=null;claimedInterface=null;inputEndpoint=null;outputEndpoint=null;setStatus("●  DISCONNECTED\nNo active USB controller session.");if(model!=null)model.setText("NO CONTROLLER");updateDashboard();
