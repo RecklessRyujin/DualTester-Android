@@ -11,13 +11,13 @@ A native Android USB-host port of [DualTester](https://github.com/ultradense/dua
 
 ## Current Android port
 
-- Live USB HID report decoding for sticks, triggers, face buttons, D-pad, shoulders, system controls, Fn and Edge rear buttons.
+- Live USB HID report decoding for sticks, triggers, face buttons, D-pad, shoulders, system controls, Fn and Edge rear buttons, with a live controller diagram.
 - Touchpad contact IDs and coordinates.
 - Gyroscope and accelerometer telemetry, with factory calibration when the calibration feature report is available.
 - Battery percentage/state and headset-jack telemetry when the full USB input report provides them.
 - Raw USB HID input report viewer.
-- Controller firmware and lifetime usage feature-report reader.
-- USB HID output controls for light bar RGB, player LEDs, mute LED/microphone state and adaptive-trigger reset.
+- Controller firmware, factory/module details, battery sensor readings and lifetime usage feature-report reader, including button and stick-use counters when firmware exposes them.
+- USB HID output controls for light bar RGB, steady/breathe/blink/rainbow effects, player LED patterns and brightness, mute LED/microphone state, and adaptive-trigger reset.
 - Analog stick centering and sample-average checks.
 
 ## Compatibility notes
