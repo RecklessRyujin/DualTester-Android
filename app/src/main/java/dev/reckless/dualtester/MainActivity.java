@@ -617,7 +617,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                     event.getAction()==KeyEvent.ACTION_DOWN?"KEY DOWN":"KEY UP",
                     KeyEvent.keyCodeToString(event.getKeyCode()),event.getKeyCode(),event.getScanCode(),
                     event.getSource(),event.getDevice().getName());
-            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent);
+            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent+"\n\n"+lastBluetoothMotionEvent);
         }
         if(event.getAction()==KeyEvent.ACTION_DOWN&&handleBluetoothKey(event,true))return true;
         if(event.getAction()==KeyEvent.ACTION_UP&&handleBluetoothKey(event,false))return true;
