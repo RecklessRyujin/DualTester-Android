@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
         infoCard("WHAT TO SEND","If this screen still fails, use COPY ERROR DETAILS and paste the result here. It identifies the exact failing class and line.");
     }
 
-    private void buildHome(){    private void buildHome(){
+    private void buildHome(){
         heading("OVERVIEW","Your DualSense controller workspace");
         section("CONNECTION");
         actionButton(content,"CONNECT VIA USB",()->findController());
