@@ -588,7 +588,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void findController(){
         UsbDevice d=findConnectedDualSense();
         if(d==null){
-            setStatus("●  DISCONNECTED\\nNo DualSense found. Check the USB-C data cable.");
+            if(bluetoothConnected())setStatus("●  BLUETOOTH CONNECTED  ·  No USB controller found. Bluetooth input remains active.");
+            else setStatus("●  DISCONNECTED\\nNo DualSense found. Check the USB-C data cable.");
+            updateDashboard();
             return;
         }
         if(usbManager.hasPermission(d))openDeviceAfterPermission(d,0);
