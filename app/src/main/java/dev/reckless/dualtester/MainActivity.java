@@ -38,7 +38,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private Thread reader, diagnosticsReader;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private LinearLayout content, nav;
-    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection;
+    private TextView status, model, dashboardSummary, sticks, drift, triggers, buttons, raw, diagnostics, stickHint, screenTitle, drawerConnection, stickReadout;
+    private StickPadView leftStickView, rightStickView;
     private Button[] navButtons=new Button[5];
     private int activeTab=0, diagnosticsInterfaceId=-1;
     private boolean diagnosticsEdge=false, showRaw=true;
@@ -193,141 +194,158 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
 
     private void buildHome(){
-        heading("OVERVIEW","Your controller at a glance");
-        dashboardSummary=card(content,"Waiting for controller connection.",0xFFFFFFFF);
-        actionButton(content,"CONNECT VIA USB",()->findController());
-        secondaryActionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
-        secondaryActionButton(content,"DISCONNECT",()->closeController());
-        section("QUICK TESTS");
-        infoCard("ANALOG STICKS","Open Sticks to inspect live axes and resting positions.");
-        infoCard("BUTTON INPUT","Open Buttons to see each control respond in real time.");
-        infoCard("LIFETIME DATA","Open Diagnostics to request controller-stored usage statistics.");
+        heading("OVERVIEW","Your DualSense controller workspace");
+        dashboardSummary=card(content,"No controller connected\\nConnect over USB or Bluetooth to begin testing.",0xFFFFFFFF);
         section("CONNECTION");
-        infoCard("USB MODE","Use a USB-C data cable. Charging-only cables will not work. Tap Connect via USB when you are ready; the app will not request USB access automatically.");
+        actionButton(content,"CONNECT VIA USB",()->findController());
+        secondaryActionButton(content,"PAIR BLUETOOTH CONTROLLER",()->openBluetoothSettings());
+        secondaryActionButton(content,"DISCONNECT",()->closeController());
+        section("TEST YOUR CONTROLLER");
+        navigationCard("01","ANALOG STICKS","Live stick position, centering and drift checks",1);
+        navigationCard("02","BUTTON TESTER","Buttons, D-pad, stick clicks and trigger response",2);
+        navigationCard("03","DIAGNOSTICS","USB reports and controller-reported information",3);
+        section("QUICK NOTES");
+        infoCard("USB CONNECTION","Use a USB-C data cable. Tap Connect via USB and approve Android's device-access prompt.");
+        infoCard("BLUETOOTH CONNECTION","Pair the controller in Android Bluetooth settings, return to DualTester, then test the live Android gamepad input.");
         updateDashboard();
     }
 
     private void buildSticks(){
-        heading("ANALOG STICKS","Live input and resting-position inspection");
-        sticks=card(content,String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy),0xFFFFFFFF);
+        heading("ANALOG STICKS","Live position, centering and drift inspection");
+        TextView intro=text("Move each stick through its full range, then release it. The dot shows the live position; the crosshair marks the electrical center.",13,0xFFB7C4D0,false);
+        intro.setLineSpacing(dp(2),1f);intro.setPadding(0,0,0,dp(14));content.addView(intro);
+        LinearLayout pair=new LinearLayout(this);pair.setOrientation(1);
+        leftStickView=new StickPadView(this,"LEFT STICK");
+        rightStickView=new StickPadView(this,"RIGHT STICK");
+        addStickPanel(pair,leftStickView);
+        addStickPanel(pair,rightStickView);
+        content.addView(pair);
+        section("LIVE AXIS VALUES");
+        stickReadout=card(content,stickValuesText(),0xFFFFFFFF);
         section("CENTERING / DRIFT CHECK");
-        drift=card(content,String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\n%s",(currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0,bluetoothConnected()?"Bluetooth axes reported by Android.":"Release the sticks to inspect their resting position."),0xFFB9C5D1);
+        drift=card(content,driftText(),0xFFB9C5D1);
         section("SAMPLE STATISTICS");
-        stickHint=card(content,samples==0?"Samples: 0\nAverage position: waiting for input":String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples),0xFF9AA8B7);
-        actionButton(content,"RESET SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;if(stickHint!=null)stickHint.setText("Samples: 0\nAverage position: waiting for input");});
-        infoCard("HOW TO TEST","Release each stick without touching it. A persistent non-zero offset can indicate centering error, but this raw test alone cannot confirm physical stick drift.");
+        stickHint=card(content,sampleText(),0xFF9AA8B7);
+        actionButton(content,"RESET SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
+        infoCard("HOW TO INTERPRET","A centered stick should return close to X 128 / Y 128. A small offset can be normal. Compare the resting position over time; this screen reports raw input and does not apply a deadzone or claim a definitive hardware diagnosis.");
+        refreshStickScreen();
+    }
+    private void addStickPanel(LinearLayout parent,StickPadView pad){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(13),dp(12),dp(13),dp(12));
+        box.setBackground(rounded(0xFF17222C,0xFF2B3B48,dp(16)));
+        TextView label=text(pad.getLabel(),11,0xFF55D99A,true);label.setLetterSpacing(0.1f);box.addView(label);
+        LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(-1,dp(190));vp.topMargin=dp(5);box.addView(pad,vp);
+        TextView note=text("CENTER  128 / 128     RANGE  0–255",9,0xFF8193A3,true);note.setGravity(Gravity.CENTER);note.setPadding(0,dp(3),0,0);box.addView(note);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(box,lp);
+    }
+    private String stickValuesText(){
+        return String.format(Locale.US,"LEFT     X %3d     Y %3d\\nRIGHT  X %3d     Y %3d",currentLx,currentLy,currentRx,currentRy);
+    }
+    private String driftText(){
+        return String.format(Locale.US,"LEFT   X %+.3f   Y %+.3f\\nRIGHT X %+.3f   Y %+.3f\\n\\nCenter reference: 128 / 128",
+            (currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0);
+    }
+    private String sampleText(){
+        if(samples==0)return "Samples collected: 0\\nMove a stick to begin collecting input.";
+        return String.format(Locale.US,"Samples collected: %d\\nLEFT average   X %.1f   Y %.1f\\nRIGHT average X %.1f   Y %.1f",
+            samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples);
+    }
+    private void refreshStickScreen(){
+        if(leftStickView!=null)leftStickView.setPosition(currentLx,currentLy);
+        if(rightStickView!=null)rightStickView.setPosition(currentRx,currentRy);
+        if(stickReadout!=null)stickReadout.setText(stickValuesText());
+        if(drift!=null)drift.setText(driftText());
+        if(stickHint!=null)stickHint.setText(sampleText());
     }
 
     private void buildButtons(){
-        heading("BUTTON TESTER","Live button and trigger activity");
+        heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
-        section("ANALOG TRIGGERS");
-        triggers=card(content,String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2),0xFFFFFFFF);
-        section("TEST INSTRUCTIONS");
-        infoCard("BUTTONS","Press each button and verify its name appears in the live input panel. Test D-pad directions individually.");
-        infoCard("TRIGGERS","Squeeze L2 and R2 slowly. Values should move smoothly from 0 to 255.");
-        infoCard("STICK CLICKS","Press L3 and R3 while watching the button state list.");
+        section("TRIGGER RESPONSE");
+        triggers=card(content,String.format(Locale.US,"L2  %3d / 255\\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
+        section("TEST CHECKLIST");
+        infoCard("FACE BUTTONS","Test Cross, Circle, Square and Triangle individually, then hold two or more together.");
+        infoCard("SHOULDERS & TRIGGERS","Test L1 / R1 and squeeze L2 / R2 gradually. Trigger values should rise smoothly.");
+        infoCard("D-PAD & STICKS","Test all four D-pad directions, then click L3 and R3.");
+        infoCard("SYSTEM CONTROLS","Test Create, Options, PS, touchpad click and Mute where exposed by the device.");
     }
 
     private void buildDiagnostics(){
-        heading("DIAGNOSTICS","Firmware and controller-reported statistics");
-        actionButton(content,"REFRESH CONNECTION DIAGNOSTICS",()->refreshDiagnostics());
-        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH CONNECTED\nLive controller input is active. Firmware and lifetime feature reports require a USB connection.":"Connect a DualSense over USB to request firmware and lifetime information.",0xFFFFFFFF);
-        section("RAW USB INPUT");
-        raw=card(content,bluetoothConnected()?"USB RAW REPORTS UNAVAILABLE\nBluetooth input is handled by Android gamepad events. Raw HID reports are USB-only.":"Waiting for USB input reports…",0xFF9AA8B7); raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
-        infoCard("CONNECTION NOTE","Live input works over USB or Bluetooth. Firmware and lifetime counters use USB HID feature reports and are not currently available over the standard Android Bluetooth gamepad interface.");
-        infoCard("DATA NOTE","Lifetime counters are supplied by controller firmware. Some firmware revisions do not expose every counter. This app does not infer battery health, stick wear, or a definitive drift diagnosis from unavailable data.");
+        heading("DIAGNOSTICS","Connection health and controller data");
+        actionButton(content,"REFRESH DIAGNOSTICS",()->refreshDiagnostics());
+        diagnostics=card(content,bluetoothConnected()?"BLUETOOTH INPUT ACTIVE\\nLive gamepad input is available. USB-only feature reports are not available in this connection mode.":"Connect a controller to view connection diagnostics.",0xFFFFFFFF);
+        section("USB INPUT REPORT");
+        raw=card(content,bluetoothConnected()?"RAW USB REPORT NOT AVAILABLE\\nThe current connection uses Android Bluetooth gamepad events.":"No USB input report received yet.",0xFF9AA8B7);
+        raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
+        section("CAPABILITY NOTES");
+        infoCard("LIVE INPUT","Analog sticks, buttons and triggers are tested over USB and supported Bluetooth gamepad connections.");
+        infoCard("USB FEATURE DATA","Firmware and lifetime usage information require USB HID feature-report support. These values are not fabricated when the controller or connection does not provide them.");
+        infoCard("BLUETOOTH MODE","Android exposes standard gamepad axes and key events. Advanced raw Bluetooth reports and controller output controls are outside this input path.");
     }
 
     private void buildSettings(){
-        heading("SETTINGS","Connection and display preferences");
+        heading("SETTINGS","Configure the tester");
+        section("CONTROLLER CONNECTION");
+        infoCard("CURRENT CONNECTION",connection!=null?"USB controller is connected.":bluetoothConnected()?"Bluetooth controller is connected.":"No controller is currently connected.");
         actionButton(content,"CONNECT VIA USB",()->findController());
-        actionButton(content,"PAIR / CONNECT VIA BLUETOOTH",()->openBluetoothSettings());
+        secondaryActionButton(content,"OPEN BLUETOOTH SETTINGS",()->openBluetoothSettings());
         secondaryActionButton(content,"DISCONNECT CONTROLLER",()->closeController());
-        section("DISPLAY");
-        Switch rawSwitch=new Switch(this); rawSwitch.setText("Show raw USB report"); rawSwitch.setTextColor(0xFFFFFFFF); rawSwitch.setChecked(showRaw); content.addView(rawSwitch); rawSwitch.setOnCheckedChangeListener((v,checked)->{showRaw=checked;if(raw!=null)raw.setVisibility(checked?View.VISIBLE:View.GONE);});
-        section("ABOUT");
-        infoCard("DUALTESTER ANDROID","Native Android USB controller tester. Designed for Sony DualSense and DualSense Edge controllers.");
-        infoCard("SUPPORTED CONNECTION","USB HID and Android Bluetooth gamepad input. Bluetooth pairing is completed in Android Settings; reconnect here after pairing.");
-        infoCard("BLUETOOTH LIMITATIONS","Bluetooth mode reads the controller inputs exposed by Android's gamepad framework. Raw Bluetooth HID reports, lifetime feature reports, touch contacts, gyro telemetry, adaptive-trigger output, and haptics are not exposed through this generic input path.");
-        infoCard("USB AUDIO PRIVACY PROMPT","DualTester does not request RECORD_AUDIO and does not record microphone audio. Android may still display its own USB audio warning because the DualSense exposes audio hardware. The operating system controls that warning; suppressing it is not possible from the app without risking USB access. USB access is now requested only after you tap Connect via USB.");
+        section("DIAGNOSTICS DISPLAY");
+        LinearLayout option=new LinearLayout(this);option.setGravity(Gravity.CENTER_VERTICAL);option.setPadding(dp(14),dp(10),dp(12),dp(10));
+        option.setBackground(rounded(0xFF17222C,0xFF2B3B48,dp(13)));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(1);
+        copy.addView(text("Show raw USB input report",13,0xFFEAF0F4,true));
+        TextView detail=text("Display the latest received USB report bytes on the Diagnostics screen.",10,0xFF91A2B2,false);detail.setPadding(0,dp(3),0,0);copy.addView(detail);
+        option.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        Switch rawSwitch=new Switch(this);rawSwitch.setChecked(showRaw);option.addView(rawSwitch);
+        rawSwitch.setOnCheckedChangeListener((v,checked)->{showRaw=checked;if(raw!=null)raw.setVisibility(checked?View.VISIBLE:View.GONE);});
+        addCard(option);
+        section("DATA");
+        secondaryActionButton(content,"RESET STICK SAMPLE AVERAGES",()->{samples=0;sumLx=sumLy=sumRx=sumRy=0;refreshStickScreen();});
+        section("ABOUT DUALTESTER");
+        infoCard("SUPPORTED CONTROLLERS","Sony DualSense and DualSense Edge. USB uses the controller's HID input interface; Bluetooth uses Android's gamepad input framework.");
+        infoCard("PRIVACY","The app does not request microphone recording permission and does not record audio. Android may display its own USB-device audio warning when granting access.");
+        infoCard("LIMITATIONS","Bluetooth diagnostics depend on the axes and buttons Android exposes. USB feature-report availability depends on the controller, firmware and Android USB access.");
     }
 
     private void showDrawer(){
         if(drawer!=null&&drawer.isShowing()){drawer.dismiss();return;}
-        LinearLayout panel=new LinearLayout(this);
-        panel.setOrientation(1);
-        panel.setPadding(dp(18),dp(22),dp(18),dp(18));
-        panel.setBackgroundColor(0xFF111B24);
-        applySystemBarInsets(panel,dp(18),dp(22),dp(18),dp(18));
-
-        LinearLayout top=new LinearLayout(this);
-        top.setOrientation(1);
-        TextView brand=text("DUALTESTER",23,0xFFFFFFFF,true);
-        top.addView(brand);
-        TextView sub=text("CONTROLLER LAB",10,0xFF1AAE66,true);
-        sub.setPadding(0,dp(4),0,dp(15));
-        top.addView(sub);
-        panel.addView(top);
-
-        LinearLayout connectionBox=new LinearLayout(this);
-        connectionBox.setOrientation(1);
-        connectionBox.setPadding(dp(12),dp(10),dp(12),dp(10));
-        connectionBox.setBackground(rounded(0xFF1A2833,0xFF30404D,dp(12)));
-        drawerConnection=text(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER",11,controllerConnected()?0xFF55D99A:0xFFFFC46B,true);
-        connectionBox.addView(drawerConnection);
-        TextView connectionSub=text(controllerConnected()?(connection!=null?"USB connection":"Bluetooth connection"):"Connect over USB or Bluetooth to begin testing.",10,0xFF9AA8B7,false);
-        connectionSub.setPadding(0,dp(4),0,0);
-        connectionBox.addView(connectionSub);
-        LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);
-        cp.bottomMargin=dp(20);
-        panel.addView(connectionBox,cp);
-
-        TextView navLabel=text("WORKSPACE",10,0xFF718394,true);
-        navLabel.setPadding(dp(5),0,0,dp(8));
-        panel.addView(navLabel);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);
+        panel.setPadding(dp(18),dp(26),dp(18),dp(18));panel.setBackgroundColor(0xFF0E1720);
+        applySystemBarInsets(panel,dp(18),dp(26),dp(18),dp(18));
+        TextView brand=text("dualtester",25,0xFFF3F6F8,true);panel.addView(brand);
+        TextView sub=text("CONTROLLER TESTING LAB",9,0xFF55D99A,true);sub.setLetterSpacing(0.15f);sub.setPadding(0,dp(4),0,dp(18));panel.addView(sub);
+        LinearLayout session=new LinearLayout(this);session.setOrientation(1);session.setPadding(dp(13),dp(12),dp(13),dp(12));
+        session.setBackground(rounded(0xFF172630,0xFF2C414D,dp(14)));
+        TextView state=text(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER",11,controllerConnected()?0xFF55D99A:0xFFFFC46B,true);session.addView(state);
+        TextView detail=text(connection!=null?"USB HID connection":bluetoothConnected()?"Bluetooth gamepad connection":"Connect a controller to start testing.",10,0xFF9AA8B7,false);detail.setPadding(0,dp(5),0,0);session.addView(detail);
+        LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,-2);sl.bottomMargin=dp(22);panel.addView(session,sl);
+        TextView group=text("WORKSPACE",9,0xFF718394,true);group.setLetterSpacing(0.14f);group.setPadding(dp(4),0,0,dp(9));panel.addView(group);
         String[] labels={"Overview","Analog sticks","Button tester","Diagnostics","Settings"};
-        String[] icons={"⌂","◉","✣","▤","⚙"};
+        String[] descriptions={"Connection and test shortcuts","Live stick position and centering","Buttons, D-pad and trigger response","USB reports and connection details","Connection and display preferences"};
+        String[] icons={"⌂","◎","✣","▤","⚙"};
         for(int i=0;i<labels.length;i++){
-            final int tab=i;
-            LinearLayout item=new LinearLayout(this);
-            item.setOrientation(0);
-            item.setGravity(Gravity.CENTER_VERTICAL);
-            item.setPadding(dp(13),0,dp(10),0);
-            item.setBackground(rounded(activeTab==i?0xFF173B30:0xFF17222C,activeTab==i?0xFF1AAE66:0xFF263541,dp(11)));
-            TextView glyph=text(icons[i],19,activeTab==i?0xFF55D99A:0xFF9AA8B7,true);
-            glyph.setGravity(Gravity.CENTER);
-            item.addView(glyph,new LinearLayout.LayoutParams(dp(32),dp(48)));
-            TextView label=text(labels[i],13,activeTab==i?0xFFFFFFFF:0xFFD4DDE5,activeTab==i);
-            label.setPadding(dp(7),0,0,0);
-            item.addView(label);
-            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));
-            ip.bottomMargin=dp(7);
-            panel.addView(item,ip);
+            final int tab=i;boolean selected=activeTab==i;
+            LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setPadding(dp(13),dp(10),dp(10),dp(10));
+            item.setBackground(rounded(selected?0xFF173B30:0xFF15212B,selected?0xFF1AAE66:0xFF263743,dp(12)));
+            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
+            TextView glyph=text(icons[i],19,selected?0xFF55D99A:0xFF9AA8B7,true);top.addView(glyph,new LinearLayout.LayoutParams(dp(31),dp(28)));
+            TextView label=text(labels[i],13,selected?0xFFFFFFFF:0xFFE0E7ED,true);top.addView(label);
+            if(selected){TextView current=text("CURRENT",8,0xFF55D99A,true);current.setGravity(Gravity.CENTER);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,dp(20));cp.gravity=Gravity.RIGHT;cp.leftMargin=dp(8);top.addView(current,cp);}
+            item.addView(top);
+            TextView desc=text(descriptions[i],10,0xFF8293A2,false);desc.setPadding(dp(31),dp(2),0,0);item.addView(desc);
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.bottomMargin=dp(7);panel.addView(item,ip);
             item.setOnClickListener(v->showTab(tab));
         }
-
-        View spacer=new View(this);
-        panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
-        View divider=new View(this);
-        divider.setBackgroundColor(0xFF293743);
-        panel.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        TextView connectLabel=text("CONNECTION",10,0xFF718394,true);
-        connectLabel.setPadding(dp(5),dp(17),0,dp(8));
-        panel.addView(connectLabel);
+        View spacer=new View(this);panel.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        View line=new View(this);line.setBackgroundColor(0xFF293743);panel.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+        TextView actions=text("QUICK ACTIONS",9,0xFF718394,true);actions.setLetterSpacing(0.14f);actions.setPadding(dp(4),dp(16),0,dp(9));panel.addView(actions);
         drawerAction(panel,"＋  Connect via USB",()->{drawer.dismiss();findController();},true);
-        drawerAction(panel,"⌁  Pair Bluetooth controller",()->{drawer.dismiss();openBluetoothSettings();},false);
-        TextView foot=text("DUALSENSE  ·  DUALSENSE EDGE",9,0xFF718394,true);
-        foot.setGravity(Gravity.CENTER);
-        foot.setPadding(0,dp(18),0,0);
-        panel.addView(foot);
-
-        int drawerWidth=Math.min(dp(318),getResources().getDisplayMetrics().widthPixels-dp(44));
-        drawer=new PopupWindow(panel,drawerWidth,-1,true);
-        drawer.setBackgroundDrawable(new ColorDrawable(0xFF111B24));
-        drawer.setOutsideTouchable(true);
-        drawer.setElevation(dp(22));
-        drawer.setAnimationStyle(android.R.style.Animation_Dialog);
+        drawerAction(panel,"⌁  Bluetooth settings",()->{drawer.dismiss();openBluetoothSettings();},false);
+        TextView foot=text("DUALSENSE  ·  DUALSENSE EDGE",9,0xFF718394,true);foot.setGravity(Gravity.CENTER);foot.setPadding(0,dp(15),0,0);panel.addView(foot);
+        int drawerWidth=Math.min(dp(340),getResources().getDisplayMetrics().widthPixels-dp(38));
+        drawer=new PopupWindow(panel,drawerWidth,-1,true);drawer.setBackgroundDrawable(new ColorDrawable(0xFF0E1720));
+        drawer.setOutsideTouchable(true);drawer.setElevation(dp(24));drawer.setAnimationStyle(android.R.style.Animation_Dialog);
         drawer.showAtLocation(rootView,Gravity.START,0,0);
     }
 
@@ -376,7 +394,17 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }
     }
 
-    private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((v+1f)*127.5f)));}
+    private int axisByte(float v){return Math.max(0,Math.min(255,Math.round((Math.max(-1f,Math.min(1f,v))+1f)*127.5f)));}
+    private float readStickAxis(MotionEvent e,int preferred,int fallback){
+        InputDevice d=e.getDevice();
+        InputDevice.MotionRange range=d==null?null:d.getMotionRange(preferred,InputDevice.SOURCE_JOYSTICK);
+        int axis=preferred;
+        if(range==null){axis=fallback;range=d==null?null:d.getMotionRange(axis,InputDevice.SOURCE_JOYSTICK);}
+        float value=e.getAxisValue(axis);
+        if(range==null)return value;
+        float max=Math.max(Math.abs(range.getMin()),Math.abs(range.getMax()));
+        return max>0f?Math.max(-1f,Math.min(1f,value/max)):value;
+    }
     private int triggerByte(float v){
         return Math.max(0,Math.min(255,Math.round(v*255f)));
     }
@@ -398,19 +426,19 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         return Math.max(0f,Math.min(1f,value));
     }
     private void updateBluetoothMotion(MotionEvent e){
-        currentLx=axisByte(e.getAxisValue(MotionEvent.AXIS_X));
-        currentLy=axisByte(e.getAxisValue(MotionEvent.AXIS_Y));
-        float rx=e.getAxisValue(MotionEvent.AXIS_Z),ry=e.getAxisValue(MotionEvent.AXIS_RZ);
-        float alternateRx=e.getAxisValue(MotionEvent.AXIS_RX),alternateRy=e.getAxisValue(MotionEvent.AXIS_RY);
-        if(Math.abs(rx)<0.001f&&Math.abs(alternateRx)>0.001f)rx=alternateRx;
-        if(Math.abs(ry)<0.001f&&Math.abs(alternateRy)>0.001f)ry=alternateRy;
-        currentRx=axisByte(rx);currentRy=axisByte(ry);
+        currentLx=axisByte(readStickAxis(e,MotionEvent.AXIS_X,MotionEvent.AXIS_X));
+        currentLy=axisByte(readStickAxis(e,MotionEvent.AXIS_Y,MotionEvent.AXIS_Y));
+        // Android's standard joystick layout uses Z/RZ for the right stick. Some
+        // controllers expose RX/RY instead; choose by advertised axis range, not
+        // by whether the current value happens to be zero (a centered stick is zero).
+        currentRx=axisByte(readStickAxis(e,MotionEvent.AXIS_Z,MotionEvent.AXIS_RX));
+        currentRy=axisByte(readStickAxis(e,MotionEvent.AXIS_RZ,MotionEvent.AXIS_RY));
 
         currentL2=triggerByte(normalizedTrigger(e,MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_BRAKE));
         currentR2=triggerByte(normalizedTrigger(e,MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_GAS));
 
         samples++;sumLx+=currentLx;sumLy+=currentLy;sumRx+=currentRx;sumRy+=currentRy;
-        if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",currentLx,currentLy,currentRx,currentRy));
+        refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",currentL2,currentR2));
         if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nBluetooth axes reported by Android.",(currentLx-128)/127.0,(currentLy-128)/127.0,(currentRx-128)/127.0,(currentRy-128)/127.0));
         if(stickHint!=null)stickHint.setText(String.format(Locale.US,"Samples: %d\nAverage raw position\nLeft  X %.1f  Y %.1f\nRight X %.1f  Y %.1f",samples,sumLx/samples,sumLy/samples,sumRx/samples,sumRy/samples));
@@ -498,6 +526,17 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         }else{scanBluetoothController();updateDashboard();}
     }
 
+    private void navigationCard(String number,String title,String description,int tab){
+        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(14),dp(13),dp(12),dp(13));
+        box.setBackground(rounded(0xFF17222C,0xFF2B3B48,dp(13)));
+        TextView index=text(number,11,0xFF55D99A,true);index.setGravity(Gravity.CENTER);index.setBackground(rounded(0xFF203A32,0xFF315849,dp(9)));
+        box.addView(index,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        LinearLayout copy=new LinearLayout(this);copy.setOrientation(1);copy.setPadding(dp(12),0,0,0);
+        copy.addView(text(title,12,0xFFF0F4F7,true));TextView d=text(description,10,0xFF91A2B2,false);d.setPadding(0,dp(3),0,0);copy.addView(d);
+        box.addView(copy,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",24,0xFF55D99A,true);box.addView(arrow);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);content.addView(box,lp);
+        box.setOnClickListener(v->showTab(tab));
+    }
     private void heading(String title,String subtitle){
         screenTitle=text(title,10,0xFF1AAE66,true);
         screenTitle.setLetterSpacing(0.12f);
@@ -723,7 +762,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         currentLx=lx;currentLy=ly;currentRx=rx;currentRy=ry;currentL2=l2;currentR2=r2;
         currentButtonText=pressed.length()==0?"No buttons pressed":pressed.toString();
         samples++;sumLx+=lx;sumLy+=ly;sumRx+=rx;sumRy+=ry;
-        if(sticks!=null)sticks.setText(String.format(Locale.US,"LEFT STICK\nX  %3d       Y  %3d\n\nRIGHT STICK\nX  %3d       Y  %3d",lx,ly,rx,ry));
+        refreshStickScreen();
         if(triggers!=null)triggers.setText(String.format(Locale.US,"L2   %3d / 255\nR2   %3d / 255",l2,r2));
         if(buttons!=null)buttons.setText(currentButtonText);
         if(drift!=null)drift.setText(String.format(Locale.US,"RESTING OFFSET (CENTER = 128)\nLeft  X %+.3f  ·  Y %+.3f\nRight X %+.3f  ·  Y %+.3f\n\nRelease the sticks to inspect their resting position.",(lx-128)/127.0,(ly-128)/127.0,(rx-128)/127.0,(ry-128)/127.0));
