@@ -265,10 +265,8 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private void buildButtons(){
         heading("BUTTON TESTER","Check every control and analog trigger");
         buttons=card(content,currentButtonText,0xFFFFFFFF);
-        if(bluetoothConnected()){
-            section("BLUETOOTH INPUT EVENT INSPECTOR");
-            bluetoothEventDebug=card(content,lastBluetoothEvent,0xFF9AA8B7);
-        }else bluetoothEventDebug=null;
+        section("BLUETOOTH INPUT EVENT INSPECTOR");
+        bluetoothEventDebug=card(content,lastBluetoothEvent,0xFF9AA8B7);
         section("TRIGGER RESPONSE");
         triggers=card(content,String.format(Locale.US,"L2  %3d / 255\nR2  %3d / 255",currentL2,currentR2),0xFFFFFFFF);
         section("TEST CHECKLIST");
@@ -326,6 +324,9 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         LinearLayout.LayoutParams previewParams=new LinearLayout.LayoutParams(-1,dp(42));previewParams.bottomMargin=dp(8);content.addView(lightPreview,previewParams);
         lightValue=text(String.format(Locale.US,"RGB  %d, %d, %d",Color.red(selectedLightColor),Color.green(selectedLightColor),Color.blue(selectedLightColor)),12,0xFFEAF0F4,true);
         content.addView(lightValue);
+        addColorSlider("RED",0);
+        addColorSlider("GREEN",1);
+        addColorSlider("BLUE",2);
         addColorPreset("BLUE  ·  DEFAULT",0,64,255);
         addColorPreset("RED",255,0,0);
         addColorPreset("GREEN",0,255,80);
@@ -334,6 +335,24 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         addColorPreset("ORANGE",255,96,0);
         actionButton(content,"APPLY LIGHT BAR COLOR",()->applyControllerLightColor());
         secondaryActionButton(content,"RESET DEFAULT BLUE",()->{selectedLightColor=Color.rgb(0,64,255);refreshLightPreview();applyControllerLightColor();});
+    }
+    private void addColorSlider(String label,int channel){
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(4),0,dp(4));
+        TextView name=text(label,10,0xFF9AA8B7,true);row.addView(name,new LinearLayout.LayoutParams(dp(54),-2));
+        SeekBar slider=new SeekBar(this);slider.setMax(255);
+        int initial=channel==0?Color.red(selectedLightColor):channel==1?Color.green(selectedLightColor):Color.blue(selectedLightColor);
+        slider.setProgress(initial);row.addView(slider,new LinearLayout.LayoutParams(0,dp(34),1));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar seekBar,int value,boolean fromUser){
+                if(!fromUser)return;
+                int r=Color.red(selectedLightColor),g=Color.green(selectedLightColor),b=Color.blue(selectedLightColor);
+                if(channel==0)r=value;else if(channel==1)g=value;else b=value;
+                selectedLightColor=Color.rgb(r,g,b);refreshLightPreview();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar){}
+            @Override public void onStopTrackingTouch(SeekBar seekBar){}
+        });
+        content.addView(row);
     }
     private void addColorPreset(String label,int r,int g,int b){
         secondaryActionButton(content,label,()->{selectedLightColor=Color.rgb(r,g,b);refreshLightPreview();});
@@ -572,6 +591,12 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
                 boolean changed=bluetoothKeyButtons[17]!=down;bluetoothKeyButtons[17]=down;
                 renderBluetoothButtons();return true;
             }
+        }
+        if(event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&connection==null&&
+                (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
+            lastBluetoothEvent=String.format(Locale.US,"MOTION EVENT  ·  SOURCE 0x%X\nButton state: 0x%X  ·  Action: %d  ·  Device: %s",
+                    event.getSource(),event.getButtonState(),event.getActionMasked(),event.getDevice().getName());
+            if(bluetoothEventDebug!=null)bluetoothEventDebug.setText(lastBluetoothEvent);
         }
         if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&event.getDevice()!=null&&isDualSenseInput(event.getDevice())&&
                 (event.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
