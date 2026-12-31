@@ -38,7 +38,10 @@ public class MainActivity extends Activity {
     private volatile boolean reading;
     private Thread reader;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView status, model, sticks, triggers, buttons, drift, raw;
+    private TextView status, model, sticks, triggers, buttons, drift, raw, diagnostics;
+    private volatile Thread diagnosticsReader;
+    private int diagnosticsInterfaceId = -1;
+    private boolean diagnosticsEdge;
     private final String[] buttonNames = {"D-pad Up", "D-pad Right", "D-pad Down", "D-pad Left", "Square", "Cross", "Circle", "Triangle", "L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3", "PS", "Touchpad", "Mute"};
     private final boolean[] pressed = new boolean[19];
     private int samples;
@@ -81,6 +84,12 @@ public class MainActivity extends Activity {
         section(page, "TRIGGERS"); triggers = cardText(page, "L2: 0 / 255\nR2: 0 / 255", 0xFFFFFFFF);
         section(page, "BUTTON TEST"); buttons = cardText(page, "No buttons pressed", 0xFFFFFFFF);
         section(page, "USB REPORT"); raw = cardText(page, "Waiting for input reports…", 0xFF9AA8B7);
+        section(page, "CONTROLLER LIFETIME DIAGNOSTICS");
+        diagnostics = cardText(page, "Connect a DualSense to request firmware and lifetime usage counters.\n\nNot every controller firmware exposes every counter.", 0xFFFFFFFF);
+        Button refreshDiagnostics = new Button(this);
+        refreshDiagnostics.setText("REFRESH LIFETIME DATA");
+        refreshDiagnostics.setOnClickListener(v -> refreshDiagnostics());
+        page.addView(refreshDiagnostics);
         setContentView(scroll);
     }
 
@@ -125,6 +134,29 @@ public class MainActivity extends Activity {
         model.setText("CONTROLLER\n" + (name == null ? (device.getProductId() == DUALSENSE_EDGE ? "DualSense Edge" : "DualSense") : name) + String.format(Locale.US, "\nVID %04X · PID %04X", device.getVendorId(), device.getProductId()));
         setStatus("Connected over USB · Listening for controller input");
         startReader();
+        diagnosticsInterfaceId = chosen.getId();
+        diagnosticsEdge = device.getProductId() == DUALSENSE_EDGE;
+        refreshDiagnostics();
+    }
+
+    private void refreshDiagnostics() {
+        final UsbDeviceConnection active = connection;
+        final int interfaceId = diagnosticsInterfaceId;
+        final boolean edge = diagnosticsEdge;
+        if (active == null || interfaceId < 0) {
+            if (diagnostics != null) diagnostics.setText("Connect a DualSense over USB before requesting lifetime data.");
+            return;
+        }
+        Thread old = diagnosticsReader;
+        if (old != null && old.isAlive()) old.interrupt();
+        diagnostics.setText("Requesting controller firmware and lifetime counters…\nKeep the controller connected.");
+        diagnosticsReader = new Thread(() -> {
+            String result = DualSenseDiagnostics.read(active, interfaceId, edge);
+            ui.post(() -> {
+                if (connection == active && diagnostics != null) diagnostics.setText(result);
+            });
+        }, "DualSense-Lifetime-Diagnostics");
+        diagnosticsReader.start();
     }
 
     private void startReader() {
@@ -169,6 +201,10 @@ public class MainActivity extends Activity {
     private int u(byte[] b,int i) { return b[i]&255; }
     private void closeController() {
         reading=false;
+        Thread diagnosticsThread = diagnosticsReader;
+        diagnosticsReader = null;
+        if (diagnosticsThread != null) diagnosticsThread.interrupt();
+        diagnosticsInterfaceId = -1;
         if (connection!=null) { try { if(claimedInterface!=null) connection.releaseInterface(claimedInterface); } catch(Exception ignored) {} try { connection.close(); } catch(Exception ignored) {} }
         connection=null; claimedInterface=null; inputEndpoint=null;
     }
