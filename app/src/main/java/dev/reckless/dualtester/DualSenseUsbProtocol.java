@@ -110,7 +110,9 @@ public final class DualSenseUsbProtocol {
         }
     }
 
-    public static Snapshot parseInput(byte[] packet) {
+    public static Snapshot parseInput(byte[] packet) { return parseInput(packet,null); }
+
+    public static Snapshot parseInput(byte[] packet,Calibration calibration) {
         if(packet==null)return null;
         int offset=(packet.length>=64&&(packet[0]&255)==REPORT_INPUT)?1:0;
         if(packet.length<offset+10)return null;
@@ -122,12 +124,17 @@ public final class DualSenseUsbProtocol {
         if(packet.length>=offset+55){
             s.fullReport=true;
             s.sequence=u(packet[offset+6]);
-            s.gyroX=i16(packet,offset+15)/16.0f;
-            s.gyroY=i16(packet,offset+17)/16.0f;
-            s.gyroZ=i16(packet,offset+19)/16.0f;
-            s.accelX=i16(packet,offset+21)/8192.0f;
-            s.accelY=i16(packet,offset+23)/8192.0f;
-            s.accelZ=i16(packet,offset+25)/8192.0f;
+            int[] gyroOffsets={15,17,19},accelOffsets={21,23,25};
+            float[] gyro=new float[3],accel=new float[3];
+            for(int i=0;i<3;i++){
+                int gv=i16(packet,offset+gyroOffsets[i]);
+                int av=i16(packet,offset+accelOffsets[i]);
+                gyro[i]=(float)(gv*(calibration!=null&&calibration.valid?calibration.gyroScale[i]:1.0/16.0));
+                accel[i]=(float)(calibration!=null&&calibration.valid
+                        ?(av-calibration.accelBias[i])*calibration.accelScale[i]:av/8192.0);
+            }
+            s.gyroX=gyro[0];s.gyroY=gyro[1];s.gyroZ=gyro[2];
+            s.accelX=accel[0];s.accelY=accel[1];s.accelZ=accel[2];
             s.sensorTimestamp=u32(packet,offset+27);
             decodeTouch(s.touch1,packet,offset+32);
             decodeTouch(s.touch2,packet,offset+36);
@@ -242,7 +249,6 @@ public final class DualSenseUsbProtocol {
     }
 
     private static int u(byte b){return b&255;}
-    private static int i16(byte[] b,int o){return (short)((b[o]&255)|((b[o+1]&255)<<8));}
     private static int i16(byte[] b,int o){return (short)(u(b[o])|(u(b[o+1])<<8));}
     private static long u32(byte[] b,int o){return (long)u(b[o])|((long)u(b[o+1])<<8)|((long)u(b[o+2])<<16)|((long)u(b[o+3])<<24);}
 }
