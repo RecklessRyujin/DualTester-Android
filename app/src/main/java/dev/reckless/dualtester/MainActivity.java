@@ -1164,12 +1164,13 @@ public class MainActivity extends Activity {
         if(drawerConnection!=null){drawerConnection.setText(controllerConnected()?"●  CONTROLLER CONNECTED":"○  NO ACTIVE CONTROLLER");drawerConnection.setTextColor(controllerConnected()?0xFF55D99A:0xFFFFC46B);}
     }
     private void closeController(){
+        int previousInterfaceId=diagnosticsInterfaceId;
         stopLightingAnimation();reading=false;Thread d=diagnosticsReader;diagnosticsReader=null;if(d!=null)d.interrupt();diagnosticsInterfaceId=-1;
         currentButtonText="No buttons pressed";currentL2=0;currentR2=0;latestSnapshot=null;motionCalibration=null;previousMutePressed=false;
         if(connection!=null){
             try{
                 byte[] reset=DualSenseUsbProtocol.buildOutput(Color.rgb(0,64,255),0x04,0,0,false,true);
-                DualSenseUsbProtocol.sendOutput(connection,outputEndpoint,diagnosticsInterfaceId,reset);
+                DualSenseUsbProtocol.sendOutput(connection,outputEndpoint,previousInterfaceId,reset);
             }catch(Exception ignored){}
             try{if(claimedInterface!=null)connection.releaseInterface(claimedInterface);}catch(Exception ignored){}
             try{connection.close();}catch(Exception ignored){}
