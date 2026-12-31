@@ -22,6 +22,7 @@ import java.util.Locale;
 public class MainActivity extends Activity implements InputManager.InputDeviceListener {
     private static final int SONY=0x054C, DUALSENSE=0x0CE6, DUALSENSE_EDGE=0x0DF2;
     private static final String ACTION_USB_PERMISSION="dev.reckless.dualtester.USB_PERMISSION";
+    private static final String ACTION_USB_PERMISSION_RESULT="dev.reckless.dualtester.USB_PERMISSION_RESULT";
     private UsbManager usbManager;
     private InputManager inputManager;
     private int bluetoothDeviceId=-1;
@@ -46,13 +47,23 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     private final String[] buttonNames={"D-pad Up","D-pad Right","D-pad Down","D-pad Left","Square","Cross","Circle","Triangle","L1","R1","L2","R2","Create","Options","L3","R3","PS","Touchpad","Mute"};
     private final BroadcastReceiver permissionReceiver=new BroadcastReceiver(){
         @Override public void onReceive(Context c,Intent i){
-            if(ACTION_USB_PERMISSION.equals(i.getAction())){
-                UsbDevice d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                if(i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false)&&d!=null){
-                    setStatus("USB ACCESS GRANTED\\nPreparing controller connection…");
-                    ui.postDelayed(()->openDeviceAfterPermission(d,0),350);
-                }else setStatus("USB permission denied. Tap Connect to try again.");
-            }
+            if(!ACTION_USB_PERMISSION_RESULT.equals(i.getAction()))return;
+            UsbDevice d;
+            if(Build.VERSION.SDK_INT>=33)d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE,UsbDevice.class);
+            else d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if(d==null)d=findConnectedDualSense();
+            boolean granted=i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false);
+            if(granted&&d!=null){
+                setStatus("USB ACCESS GRANTED\\nConnecting automatically…");
+                ui.post(()->openDeviceAfterPermission(d,0));
+            }else if(granted){
+                setStatus("USB access granted. Rechecking connected controller…");
+                ui.postDelayed(()->{
+                    UsbDevice found=findConnectedDualSense();
+                    if(found!=null)openDeviceAfterPermission(found,0);
+                    else setStatus("USB access granted, but the DualSense could not be identified. Reconnect the cable and retry.");
+                },300);
+            }else setStatus("USB permission denied. Tap Connect to try again.");
         }
     };
 
@@ -68,7 +79,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         usbManager=(UsbManager)getSystemService(USB_SERVICE);
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
         if(inputManager!=null) inputManager.registerInputDeviceListener(this,ui);
-        IntentFilter filter=new IntentFilter(ACTION_USB_PERMISSION);
+        IntentFilter filter=new IntentFilter(ACTION_USB_PERMISSION_RESULT);
         if(Build.VERSION.SDK_INT>=33) registerReceiver(permissionReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(permissionReceiver,filter);
         buildShell();
