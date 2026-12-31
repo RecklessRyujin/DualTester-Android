@@ -48,8 +48,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         @Override public void onReceive(Context c,Intent i){
             if(ACTION_USB_PERMISSION.equals(i.getAction())){
                 UsbDevice d=i.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                if(i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false)&&d!=null) openDevice(d);
-                else setStatus("USB permission denied. Tap Connect to try again.");
+                if(i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED,false)&&d!=null){
+                    setStatus("USB ACCESS GRANTED\\nPreparing controller connection…");
+                    ui.postDelayed(()->openDeviceAfterPermission(d,0),350);
+                }else setStatus("USB permission denied. Tap Connect to try again.");
             }
         }
     };
@@ -57,7 +59,12 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         getWindow().setStatusBarColor(0xFF10151C);
-        getWindow().setNavigationBarColor(0xFF10151C);
+        getWindow().setNavigationBarColor(0xFF0B1118);
+        if(Build.VERSION.SDK_INT>=29){
+            getWindow().setNavigationBarContrastEnforced(false);
+            getWindow().setStatusBarContrastEnforced(false);
+        }
+        if(Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
         usbManager=(UsbManager)getSystemService(USB_SERVICE);
         inputManager=(InputManager)getSystemService(INPUT_SERVICE);
         if(inputManager!=null) inputManager.registerInputDeviceListener(this,ui);
@@ -131,6 +138,18 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
         rootView=root;
+        applySystemBarInsets(root,0,0,0,0);
+    }
+
+    private void applySystemBarInsets(View target,int left,int top,int right,int bottom){
+        if(Build.VERSION.SDK_INT>=30){
+            target.setOnApplyWindowInsetsListener((view,insets)->{
+                android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars());
+                view.setPadding(left,top+bars.top,right,bottom+bars.bottom);
+                return insets;
+            });
+            target.requestApplyInsets();
+        }else target.setFitsSystemWindows(true);
     }
 
     private void showTab(int index){
@@ -212,6 +231,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         panel.setOrientation(1);
         panel.setPadding(dp(18),dp(22),dp(18),dp(18));
         panel.setBackgroundColor(0xFF111B24);
+        applySystemBarInsets(panel,dp(18),dp(22),dp(18),dp(18));
 
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(1);
@@ -386,7 +406,18 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     @Override public void onInputDeviceAdded(int deviceId){scanBluetoothController();}
     @Override public void onInputDeviceChanged(int deviceId){scanBluetoothController();}
     @Override public void onInputDeviceRemoved(int deviceId){if(deviceId==bluetoothDeviceId){bluetoothDeviceId=-1;bluetoothMode=false;scanBluetoothController();}}
-    @Override protected void onResume(){super.onResume();scanBluetoothController();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(bluetoothSearchRequested){
+            ui.postDelayed(()->{
+                if(!isFinishing()){
+                    scanBluetoothController();
+                    updateDashboard();
+                    if(bluetoothConnected())refreshDiagnostics();
+                }
+            },300);
+        }else{scanBluetoothController();updateDashboard();}
+    }
 
     private void heading(String title,String subtitle){
         screenTitle=text(title,10,0xFF1AAE66,true);
@@ -468,8 +499,30 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
 
     private void findController(){HashMap<String,UsbDevice> devices=usbManager.getDeviceList();for(UsbDevice d:devices.values())if(d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE)){if(usbManager.hasPermission(d))openDevice(d);else requestPermission(d);return;}setStatus("●  DISCONNECTED\nNo DualSense found. Check the USB-C data cable.");}
     private void requestPermission(UsbDevice d){Intent i=new Intent(ACTION_USB_PERMISSION);int flags=PendingIntent.FLAG_UPDATE_CURRENT;if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;usbManager.requestPermission(d,PendingIntent.getBroadcast(this,0,i,flags));setStatus("◷  WAITING FOR USB PERMISSION\nApprove the Android USB prompt.");}
+    private void openDeviceAfterPermission(UsbDevice d,int attempt){
+        if(!usbManager.hasPermission(d)){
+            setStatus("USB permission was not granted. Tap Connect via USB to retry.");
+            return;
+        }
+        UsbDeviceConnection grantedConnection=usbManager.openDevice(d);
+        if(grantedConnection==null){
+            if(attempt<5){
+                setStatus("USB access granted. Waiting for Android to release the controller…");
+                ui.postDelayed(()->openDeviceAfterPermission(d,attempt+1),350);
+            }else setStatus("●  CONNECTION FAILED\\nAndroid granted access but could not open the controller. Tap Connect via USB to retry.");
+            return;
+        }
+        openDevice(d,grantedConnection);
+    }
+
     private void openDevice(UsbDevice d){
-        closeController();UsbDeviceConnection c=usbManager.openDevice(d);if(c==null){setStatus("●  CONNECTION FAILED\nAndroid could not open this controller.");return;}
+        UsbDeviceConnection c=usbManager.openDevice(d);
+        if(c==null){setStatus("●  CONNECTION FAILED\\nAndroid could not open this controller.");return;}
+        openDevice(d,c);
+    }
+
+    private void openDevice(UsbDevice d,UsbDeviceConnection c){
+        closeController();
         UsbInterface chosen=null;UsbEndpoint in=null;
         for(int i=0;i<d.getInterfaceCount();i++){UsbInterface it=d.getInterface(i);if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;for(int e=0;e<it.getEndpointCount();e++){UsbEndpoint ep=it.getEndpoint(e);if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){chosen=it;in=ep;break;}}if(chosen!=null)break;}
         if(chosen==null||in==null){c.close();setStatus("●  UNSUPPORTED USB INTERFACE\nNo HID interrupt input endpoint found.");return;}
