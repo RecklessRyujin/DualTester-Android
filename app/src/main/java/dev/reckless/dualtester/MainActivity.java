@@ -508,41 +508,111 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         else dashboardSummary.setText("●  DISCONNECTED\nNo active USB or Bluetooth controller session.");
     }
 
-    private void findController(){HashMap<String,UsbDevice> devices=usbManager.getDeviceList();for(UsbDevice d:devices.values())if(d.getVendorId()==SONY&&(d.getProductId()==DUALSENSE||d.getProductId()==DUALSENSE_EDGE)){if(usbManager.hasPermission(d))openDevice(d);else requestPermission(d);return;}setStatus("●  DISCONNECTED\nNo DualSense found. Check the USB-C data cable.");}
-    private void requestPermission(UsbDevice d){Intent i=new Intent(ACTION_USB_PERMISSION);int flags=PendingIntent.FLAG_UPDATE_CURRENT;if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;usbManager.requestPermission(d,PendingIntent.getBroadcast(this,0,i,flags));setStatus("◷  WAITING FOR USB PERMISSION\nApprove the Android USB prompt.");}
-    private void openDeviceAfterPermission(UsbDevice d,int attempt){
-        if(!usbManager.hasPermission(d)){
-            setStatus("USB permission was not granted. Tap Connect via USB to retry.");
+    private UsbDevice findConnectedDualSense(){
+        if(usbManager==null)return null;
+        HashMap<String,UsbDevice> devices=usbManager.getDeviceList();
+        for(UsbDevice device:devices.values()){
+            if(device.getVendorId()==SONY&&(device.getProductId()==DUALSENSE||device.getProductId()==DUALSENSE_EDGE))return device;
+        }
+        return null;
+    }
+
+    private void findController(){
+        UsbDevice d=findConnectedDualSense();
+        if(d==null){
+            setStatus("●  DISCONNECTED\\nNo DualSense found. Check the USB-C data cable.");
             return;
         }
+        if(usbManager.hasPermission(d))openDeviceAfterPermission(d,0);
+        else requestPermission(d);
+    }
+
+    private void requestPermission(UsbDevice d){
+        Intent i=new Intent(this,UsbPermissionReceiver.class);
+        i.setAction(ACTION_USB_PERMISSION);
+        i.setPackage(getPackageName());
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT;
+        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pending=PendingIntent.getBroadcast(this,0,i,flags);
+        usbManager.requestPermission(d,pending);
+        setStatus("◷  WAITING FOR USB PERMISSION\\nApprove the Android USB prompt. The app will connect automatically.");
+    }
+
+    private void openDeviceAfterPermission(UsbDevice d,int attempt){
+        if(d==null)d=findConnectedDualSense();
+        if(d==null){
+            setStatus("USB permission was approved, but the controller is no longer connected.");
+            return;
+        }
+        if(!usbManager.hasPermission(d)){
+            if(attempt<8){
+                final int next=attempt+1;
+                ui.postDelayed(()->openDeviceAfterPermission(findConnectedDualSense(),next),300);
+            }else setStatus("USB permission was not confirmed. Tap Connect via USB to retry.");
+            return;
+        }
+
         UsbDeviceConnection grantedConnection=usbManager.openDevice(d);
         if(grantedConnection==null){
-            if(attempt<5){
+            if(attempt<8){
                 setStatus("USB access granted. Waiting for Android to release the controller…");
-                ui.postDelayed(()->openDeviceAfterPermission(d,attempt+1),350);
-            }else setStatus("●  CONNECTION FAILED\\nAndroid granted access but could not open the controller. Tap Connect via USB to retry.");
+                final int next=attempt+1;
+                ui.postDelayed(()->openDeviceAfterPermission(d,next),300);
+            }else setStatus("●  CONNECTION FAILED\\nAndroid granted access but did not release the controller. Unplug and reconnect USB, then retry.");
             return;
         }
-        openDevice(d,grantedConnection);
+
+        if(!openDevice(d,grantedConnection)){
+            if(attempt<8){
+                setStatus("USB access granted. Retrying controller interface…");
+                final int next=attempt+1;
+                ui.postDelayed(()->openDeviceAfterPermission(d,next),300);
+            }
+        }
     }
 
-    private void openDevice(UsbDevice d){
-        UsbDeviceConnection c=usbManager.openDevice(d);
-        if(c==null){setStatus("●  CONNECTION FAILED\\nAndroid could not open this controller.");return;}
-        openDevice(d,c);
-    }
-
-    private void openDevice(UsbDevice d,UsbDeviceConnection c){
+    private boolean openDevice(UsbDevice d,UsbDeviceConnection c){
         closeController();
-        UsbInterface chosen=null;UsbEndpoint in=null;
-        for(int i=0;i<d.getInterfaceCount();i++){UsbInterface it=d.getInterface(i);if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;for(int e=0;e<it.getEndpointCount();e++){UsbEndpoint ep=it.getEndpoint(e);if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){chosen=it;in=ep;break;}}if(chosen!=null)break;}
-        if(chosen==null||in==null){c.close();setStatus("●  UNSUPPORTED USB INTERFACE\nNo HID interrupt input endpoint found.");return;}
-        if(!c.claimInterface(chosen,true)){c.close();setStatus("●  USB INTERFACE BUSY\nClose other controller apps and retry.");return;}
-        connection=c;claimedInterface=chosen;inputEndpoint=in;diagnosticsInterfaceId=chosen.getId();diagnosticsEdge=d.getProductId()==DUALSENSE_EDGE;
-        String name=d.getProductName();if(name==null)name=diagnosticsEdge?"DualSense Edge":"DualSense";
+        UsbInterface chosen=null;
+        UsbEndpoint in=null;
+        for(int i=0;i<d.getInterfaceCount();i++){
+            UsbInterface it=d.getInterface(i);
+            if(it.getInterfaceClass()!=UsbConstants.USB_CLASS_HID)continue;
+            for(int e=0;e<it.getEndpointCount();e++){
+                UsbEndpoint ep=it.getEndpoint(e);
+                if(ep.getDirection()==UsbConstants.USB_DIR_IN&&ep.getType()==UsbConstants.USB_ENDPOINT_XFER_INT){
+                    chosen=it;
+                    in=ep;
+                    break;
+                }
+            }
+            if(chosen!=null)break;
+        }
+        if(chosen==null||in==null){
+            c.close();
+            setStatus("●  UNSUPPORTED USB INTERFACE\\nNo HID interrupt input endpoint found.");
+            return false;
+        }
+        if(!c.claimInterface(chosen,true)){
+            c.close();
+            setStatus("USB interface is not ready yet. Retrying…");
+            return false;
+        }
+        connection=c;
+        claimedInterface=chosen;
+        inputEndpoint=in;
+        diagnosticsInterfaceId=chosen.getId();
+        diagnosticsEdge=d.getProductId()==DUALSENSE_EDGE;
+        String name=d.getProductName();
+        if(name==null)name=diagnosticsEdge?"DualSense Edge":"DualSense";
         model.setText(name+String.format(Locale.US,"  ·  VID %04X / PID %04X",d.getVendorId(),d.getProductId()));
-        setStatus("●  CONNECTED\nUSB input stream active.");startReader();refreshDiagnostics();updateDashboard();
+        setStatus("●  CONNECTED\\nUSB input stream active.");
+        startReader();
+        refreshDiagnostics();
+        updateDashboard();
+        return true;
     }
+
     private void refreshDiagnostics(){
         final UsbDeviceConnection active=connection;
         final int intf=diagnosticsInterfaceId;
