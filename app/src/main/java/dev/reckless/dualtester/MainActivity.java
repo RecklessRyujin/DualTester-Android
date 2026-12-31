@@ -533,7 +533,10 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
         i.setAction(ACTION_USB_PERMISSION);
         i.setPackage(getPackageName());
         int flags=PendingIntent.FLAG_UPDATE_CURRENT;
-        if(Build.VERSION.SDK_INT>=23)flags|=PendingIntent.FLAG_IMMUTABLE;
+        // UsbManager must attach EXTRA_DEVICE and EXTRA_PERMISSION_GRANTED to this PendingIntent.
+        // It therefore has to be mutable on Android 12+; an immutable token can show the
+        // system dialog but strip the callback extras, leaving the app waiting for another tap.
+        if(Build.VERSION.SDK_INT>=31)flags|=PendingIntent.FLAG_MUTABLE;
         PendingIntent pending=PendingIntent.getBroadcast(this,0,i,flags);
         usbManager.requestPermission(d,pending);
         setStatus("◷  WAITING FOR USB PERMISSION\\nApprove the Android USB prompt. The app will connect automatically.");
