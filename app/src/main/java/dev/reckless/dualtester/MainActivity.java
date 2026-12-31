@@ -457,6 +457,7 @@ public class MainActivity extends Activity implements InputManager.InputDeviceLi
     }
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+    private boolean controllerConnected(){return connection!=null||bluetoothConnected();}
     private boolean bluetoothConnected(){return bluetoothMode&&bluetoothDeviceId>=0&&inputManager!=null&&inputManager.getInputDevice(bluetoothDeviceId)!=null;}
     private void updateDashboard(){
         if(dashboardSummary==null)return;
