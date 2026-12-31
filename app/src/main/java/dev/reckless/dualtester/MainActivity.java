@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
 
         nav=new LinearLayout(this);
         nav.setVisibility(View.GONE);
-        navButtons=new Button[5];
+        navButtons=new Button[7];
         root.addView(nav,new LinearLayout.LayoutParams(0,0));
 
         ScrollView scroll=new ScrollView(this);
@@ -420,13 +420,13 @@ public class MainActivity extends Activity {
         if(source==null)return "Connect a controller and read its lifetime usage report.";
         int start=source.indexOf("LIFETIME USAGE");
         if(start<0)return "Lifetime usage is not available yet. Connect by USB and refresh.";
-        int end=source.indexOf("\\nBATTERY SENSOR",start);if(end<0)end=source.indexOf("\\nFACTORY DEVICE DETAILS",start);if(end<0)end=source.length();
+        int end=source.indexOf("\nBATTERY SENSOR",start);if(end<0)end=source.indexOf("\nFACTORY DEVICE DETAILS",start);if(end<0)end=source.length();
         return source.substring(start,end).trim();
     }
     private String extractDevice(String source){
         if(source==null||source.isEmpty())return "Connect a DualSense by USB to read device information.";
         StringBuilder out=new StringBuilder();
-        for(String line:source.split("\\n")){
+        for(String line:source.split("\n")){
             String lower=line.toLowerCase(Locale.US);
             if(lower.contains("dualsense usb diagnostics")||lower.contains("controller")||lower.contains("model")||
                 lower.contains("firmware")||lower.contains("hardware")||lower.contains("bootloader")||
@@ -434,32 +434,32 @@ public class MainActivity extends Activity {
                 lower.contains("color")||lower.contains("board")||lower.contains("battery module")||
                 lower.contains("motor")||lower.contains("pcba")||lower.contains("trigger module")||
                 lower.contains("touchpad")||lower.contains("uid")||lower.contains("motion calibration")||
-                lower.contains("gyroscope scale"))out.append(line).append('\\n');
+                lower.contains("gyroscope scale"))out.append(line).append('\n');
         }
         return out.length()==0?"Device information is not available yet.":out.toString().trim();
     }
     private String livePressText(){
-        StringBuilder out=new StringBuilder("COUNTED WHILE THIS APP IS OPEN\\n");
+        StringBuilder out=new StringBuilder("COUNTED WHILE THIS APP IS OPEN\n");
         for(int i=0;i<liveButtonPresses.length;i++)if(liveButtonPresses[i]>0)
-            out.append(DualSenseUsbProtocol.BUTTON_NAMES[i]).append(": ").append(liveButtonPresses[i]).append('\\n');
-        if(out.toString().endsWith("OPEN\\n"))out.append("No button presses counted yet.");
+            out.append(DualSenseUsbProtocol.BUTTON_NAMES[i]).append(": ").append(liveButtonPresses[i]).append('\n');
+        if(out.toString().endsWith("OPEN\n"))out.append("No button presses counted yet.");
         return out.toString().trim();
     }
     private void copyReportToClipboard(){
-        StringBuilder json=new StringBuilder("{\\n");
-        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\\n");
-        json.append("  \\"connection\\": \\"USB\\",\\n");
+        StringBuilder json=new StringBuilder("{\n");
+        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\n");
+        json.append("  \\"connection\\": \\"USB\\",\n");
         json.append("  \\"stickCalibration\\": {\\"center\\":[")
             .append(centerLx).append(',').append(centerLy).append(',').append(centerRx).append(',').append(centerRy)
-            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\\n");
-        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\\n");
-        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\\n}");
+            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\n");
+        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\n");
+        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\n}");
         android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",json.toString()));
         setStatus("Device report copied to clipboard.");
     }
     private String jsonEscape(String value){
-        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\\n","\\\\n").replace("\\r","\\\\r");
+        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\n","\\\n").replace("\\r","\\\\r");
     }
 
     private void buildDiagnostics(){
