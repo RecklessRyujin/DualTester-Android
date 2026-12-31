@@ -452,69 +452,20 @@ public class MainActivity extends Activity {
         return out.toString().trim();
     }
     private void copyReportToClipboard(){
-        StringBuilder json=new StringBuilder("{\n");
-        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\n");
-        json.append("  \\"connection\\": \\"USB\\",\n");
+        StringBuilder json=new StringBuilder("{\\n");
+        json.append("  \\"device\\": \\"").append(jsonEscape(model==null?"Unknown":model.getText().toString())).append("\\",\\n");
+        json.append("  \\"connection\\": \\"USB\\",\\n");
         json.append("  \\"stickCalibration\\": {\\"center\\":[")
             .append(centerLx).append(',').append(centerLy).append(',').append(centerRx).append(',').append(centerRy)
-            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\n");
-        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\n");
-        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\n}");
+            .append("],\\"deadzonePercent\\":").append(Math.round(deadzonePercent*100)).append("},\\n");
+        json.append("  \\"latestInput\\": \\"").append(jsonEscape(latestSnapshot==null?"No input":latestSnapshot.pressedButtons())).append("\\",\\n");
+        json.append("  \\"diagnostics\\": \\"").append(jsonEscape(latestDiagnosticsText)).append("\\"\\n}");
         android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         cm.setPrimaryClip(ClipData.newPlainText("DualTester device report",json.toString()));
         setStatus("Device report copied to clipboard.");
     }
     private String jsonEscape(String value){
-        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\n","\\n").replace("\\r","\\\\r");
-    }
-
-    private void buildUsageHeatmap(String source){
-        if(usageHeatmap==null)return;
-        usageHeatmap.removeAllViews();
-        int start=source==null?-1:source.indexOf("CONTROLLER BUTTON COUNTERS");
-        int end=start<0?-1:source.indexOf("STICK USAGE / WEAR ESTIMATE",start);
-        if(start<0){usageHeatmap.addView(text("Lifetime button counters are not available for this controller firmware.",11,0xFF9AA8B7,false));return;}
-        String section=source.substring(start,end<0?source.length():end);
-        java.util.ArrayList<String[]> rows=new java.util.ArrayList<>();
-        for(String line:section.split("\n")){
-            int colon=line.lastIndexOf(':');if(colon<=0)continue;
-            String name=line.substring(0,colon).trim(),value=line.substring(colon+1).trim();
-            try{long count=Long.parseLong(value.replaceAll("[^0-9]",""));if(!name.isEmpty())rows.add(new String[]{name,String.valueOf(count)});}catch(Exception ignored){}
-        }
-        java.util.Collections.sort(rows,(a,b)->Long.compare(Long.parseLong(b[1]),Long.parseLong(a[1])));
-        long max=1;for(String[] row:rows)max=Math.max(max,Long.parseLong(row[1]));
-        for(String[] entry:rows){
-            LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(dp(2),dp(6),dp(2),dp(6));
-            LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name=text(entry[0],11,0xFFE5ECF1,true);top.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            top.addView(text(entry[1],11,0xFF55D99A,true));row.addView(top);
-            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(100);bar.setProgress((int)(Long.parseLong(entry[1])*100/max));
-            LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(5));bp.topMargin=dp(5);row.addView(bar,bp);
-            usageHeatmap.addView(row);
-        }
-        if(rows.isEmpty())usageHeatmap.addView(text("No controller-stored button counters were returned.",11,0xFF9AA8B7,false));
-    }
-    private String motionCalibrationText(){
-        DualSenseUsbProtocol.Calibration c=motionCalibration;
-        if(c==null)return "Factory motion calibration was not returned.";
-        return "STATUS  "+(c.valid?"VALID":"INVALID / DEFAULT SCALING USED")+
-            String.format(Locale.US,"\nGYRO SCALE  %.6f  /  %.6f  /  %.6f\nACCEL BIAS  %.1f  /  %.1f  /  %.1f\nACCEL SCALE  %.7f  /  %.7f  /  %.7f",
-                c.gyroScale[0],c.gyroScale[1],c.gyroScale[2],c.accelBias[0],c.accelBias[1],c.accelBias[2],
-                c.accelScale[0],c.accelScale[1],c.accelScale[2]);
-    }
-    private String rawFieldText(DualSenseUsbProtocol.Snapshot s,int length){
-        return String.format(Locale.US,"REPORT  0x01  ·  %d bytes  ·  sequence %d\nSTICKS  LX %d  LY %d  ·  RX %d  RY %d\nTRIGGERS  L2 %d  ·  R2 %d\nBUTTONS  %s\nGYROSCOPE  %.3f  /  %.3f  /  %.3f\nACCELEROMETER  %.3f  /  %.3f  /  %.3f\nTOUCH  1: %s  ·  2: %s\nBATTERY  %s  ·  %s\nHEADSET  %s  ·  MIC %s",
-            length,s.sequence,s.lx,s.ly,s.rx,s.ry,s.l2,s.r2,s.pressedButtons(),
-            s.gyroX,s.gyroY,s.gyroZ,s.accelX,s.accelY,s.accelZ,
-            s.touch1.active?(s.touch1.x+","+s.touch1.y):"none",s.touch2.active?(s.touch2.x+","+s.touch2.y):"none",
-            s.batteryLevel<0?"unknown":(s.batteryLevel*10)+"%",s.charging,s.headphones?"connected":"none",s.headsetMic?"present":"none");
-    }
-    private void copyRawReport(){
-        if(latestSnapshot==null){setStatus("No USB input report is available to copy yet.");return;}
-        android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("DualSense raw input",rawFieldDetails==null?"":rawFieldDetails.getText()));
-        setStatus("Decoded USB input fields copied to clipboard.");
+        return value.replace("\\\\","\\\\\\\\").replace("\\\"","\\\\\\\"").replace("\\n","\\\\n").replace("\\r","\\\\r");
     }
 
     private void buildDiagnostics(){
