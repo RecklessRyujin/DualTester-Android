@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     private void showTab(int index){
         activeTab=index; content.removeAllViews();
         for(int i=0;i<navButtons.length;i++){boolean selected=i==index; navButtons[i].setTextColor(selected?0xFFFFFFFF:0xFF9AA8B7); navButtons[i].setBackgroundTintList(android.content.res.ColorStateList.valueOf(selected?0xFF1AAE66:0xFF202B36));}
-        if(index==0) buildHome(); else if(index==1) buildSticks(); else if(index==2) buildButtons(); else if(index==3) buildDiagnostics(); else buildSettings();
+        if(index==0) buildHome(); else if(index==1) buildSticks(); else if(index==2) buildButtons(); else if(index==3) { buildDiagnostics(); refreshDiagnostics(); } else buildSettings();
     }
 
     private void buildHome(){
@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         actionButton(content,"REFRESH LIFETIME DATA",()->refreshDiagnostics());
         diagnostics=card(content,"Connect a DualSense over USB to request available firmware and lifetime information.",0xFFFFFFFF);
         section("RAW USB INPUT");
-        raw=card(content,"Waiting for input reports…",0xFF9AA8B7);
+        raw=card(content,"Waiting for input reports…",0xFF9AA8B7); raw.setVisibility(showRaw?View.VISIBLE:View.GONE);
         infoCard("DATA NOTE","Lifetime counters are supplied by controller firmware. Some firmware revisions do not expose every counter. This app does not infer battery health, stick wear, or a definitive drift diagnosis from unavailable data.");
     }
 
